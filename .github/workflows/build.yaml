@@ -17,6 +17,8 @@ jobs:
       DATABASE__USERNAME: postgres
       DATABASE__PASSWORD: password
       DATABASE__DATABASE_NAME: postgres
+      APPLICATION__HMAC_SECRET: test-hmac-secret-that-is-long-enough
+      JWT__SECRET: test-jwt-secret-that-is-long-enough
     services:
       postgres:
         image: postgres:17

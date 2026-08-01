@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                UPDATE users\n                SET\n                    favourites_sync_timestamp = $1\n                WHERE\n                    id = $2;\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "da16da718432570d39f3788d0588f45cd052ab783f6ba2d0d8b5b19768ec6cbc"
+}

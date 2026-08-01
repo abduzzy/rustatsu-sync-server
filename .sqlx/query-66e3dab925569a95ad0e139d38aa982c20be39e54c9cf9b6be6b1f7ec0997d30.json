@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT \n                    *\n                FROM\n                    users\n                WHERE \n                    password_reset_token_hash = $1;\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "email",
+        "type_info": "Varchar"
+      },
+      {
+        "ordinal": 2,
+        "name": "password",
+        "type_info": "Varchar"
+      },
+      {
+        "ordinal": 3,
+        "name": "nickname",
+        "type_info": "Varchar"
+      },
+      {
+        "ordinal": 4,
+        "name": "favourites_sync_timestamp",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 5,
+        "name": "history_sync_timestamp",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 6,
+        "name": "password_reset_token_hash",
+        "type_info": "Bpchar"
+      },
+      {
+        "ordinal": 7,
+        "name": "password_reset_token_expires_at",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bpchar"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "66e3dab925569a95ad0e139d38aa982c20be39e54c9cf9b6be6b1f7ec0997d30"
+}

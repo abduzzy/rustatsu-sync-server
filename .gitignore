@@ -2,3 +2,5 @@
 /example
 .env
 docker-compose.prod.yml
+legacy/
+/captured

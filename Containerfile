@@ -42,19 +42,18 @@ LABEL org.opencontainers.image.title=rustatsu-sync \
   org.opencontainers.image.description="Kotatsu sync server alternative written in Rust. Used for personal project." \
   org.opencontainers.image.url=https://github.com/kido1611/rustatsu-sync-server \
   org.opencontainers.image.source=https://github.com/kido1611/rustatsu-sync-server \
-  org.opencontainers.image.licenses=GPL-3.0 \ 
+  org.opencontainers.image.licenses=GPL-3.0 \
   org.opencontainers.image.vendor="Muhammad Abdusy Syukur"
 
 WORKDIR /app
 
 COPY --from=builder /app/rustatsu-sync /app/
-COPY configuration ./configuration
+COPY configuration/config.yaml /app/configuration/config.yaml
 COPY migrations ./migrations
 
 USER nonroot
 
-ENV APP_ENVIRONMENT=production
-
-EXPOSE 8080
+# The app listens on 8000 (see configuration/config.yaml), not 8080.
+EXPOSE 8000
 
 ENTRYPOINT ["./rustatsu-sync"]

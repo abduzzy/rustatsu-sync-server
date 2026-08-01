@@ -11,7 +11,9 @@ This project serves as a personal deep dive into the Axum framework and the Rust
 - Web Framework: Axum
 - Database: PostgreSQL
 - Security: Argon2id for password hashing
-- Architecture: Clean Architecture (Domain, Usecase, Infrastructure layers)
+- Architecture: Hexagonal / Clean Architecture in a two-crate workspace:
+  - `rustatsu-core`: domain, application (usecases + inbound ports) and infrastructure (PostgreSQL adapters, security, mailer)
+  - `rustatsu-http-api`: Axum web layer (controllers, middlewares, DTOs); binary `rustatsu-sync`
 
 ## Changes
 
@@ -22,6 +24,11 @@ This project serves as a personal deep dive into the Axum framework and the Rust
 2. Security update: ~~user password are hashed using Argon2id (Kotatsu uses MD5)~~.
 3. Performance optimization: refactored the manga saving logic to reduce database overhead.
    Used HashMaps and HashSets to deduplicate data before execution, the system significantly reduces query usage and improves overall query time.
+4. Secret handling: no secrets are committed to the repository. `APPLICATION__HMAC_SECRET` and
+   `JWT__SECRET` are **required** — the server refuses to start with an empty value or with the
+   well-known defaults that shipped in older versions.
+5. Configuration: a single `configuration/config.yaml` provides defaults; all secrets and
+   environment-specific values are supplied via environment variables.
 
 ## Usage
 
@@ -42,10 +49,12 @@ docker run -d \
   -e DATABASE__USERNAME=postgres \
   -e DATABASE__PASSWORD=password \
   -e DATABASE__DATABASE_NAME=rustatsu \
-  -e APPLICATION__PORT=8000
-  -e APPLICATION__HOST=0.0.0.0
-  -e APPLICATION__BASE_URL=http://127.0.0.1:8000
+  -e APPLICATION__PORT=8000 \
+  -e APPLICATION__HOST=0.0.0.0 \
+  -e APPLICATION__BASE_URL=http://127.0.0.1:8000 \
   -e APPLICATION__RUN_MIGRATION=true \
+  -e APPLICATION__HMAC_SECRET=$(openssl rand -base64 32) \
+  -e JWT__SECRET=$(openssl rand -base64 32) \
   -e RUST_LOG=info \
   abduzzy/rustatsu-sync:latest
 ```
@@ -72,12 +81,13 @@ services:
       # - APPLICATION__ALLOW_REGISTRATION=true
       # - APPLICATION__RUN_MIGRATION=TRUE
       #
-      # - APPLICATION__HMAC_SECRET=7rKPtEepmdUQSLjQuv5RzjI+uCg/GYHdpgbD6t7ZVrM=
-      # HMAC secret can be generate using: `openssl rand -base64 32`
+      # Required: HMAC secret can be generated with: `openssl rand -base64 32`
+      # - APPLICATION__HMAC_SECRET=<your-hmac-secret>
       #
-      # - JWT__SECRET=my-secret-key
-      # - JWT__ISS=rustatsu
-      # - JWT__AUD=rustatsu
+      # Required: JWT signing secret
+      # - JWT__SECRET=<your-jwt-secret>
+      # - JWT_ISS=rustatsu
+      # - JWT_AUD=rustatsu
       - RUST_LOG=info
     restart: always
     depends_on:
@@ -97,23 +107,51 @@ volumes:
 
 ### Configuration
 
-The following environment variables can be used to configure the app.
+The app loads defaults from `configuration/config.yaml`. All secrets and
+environment-specific values are supplied via environment variables using
+`__` as the nested-key separator (e.g., `DATABASE__HOST` → `database.host`).
 
-| Variable                          | Description                                                                                      |
-| --------------------------------- | ------------------------------------------------------------------------------------------------ |
-| DATABASE\_\_HOST                  | PostgreSQL host address                                                                          |
-| DATABASE\_\_PORT                  | PostgreSQL port (Default: 5432)                                                                  |
-| DATABASE\_\_USERNAME              | Database user                                                                                    |
-| DATABASE\_\_PASSWORD              | Database password                                                                                |
-| DATABASE\_\_DATABASE_NAME         | Name of the database                                                                             |
-| APPLICATION\_\_PORT               | Server port (Default: 8080)                                                                      |
-| APPLICATION\_\_HOST               | Server host (Default: 0.0.0.0)                                                                   |
-| APPLICATION\_\_BASE_URL           | Server public base url. Used by link in e-mail.                                                  |
-| APPLICATION\_\_ALLOW_REGISTRATION | Toggle user registration (true/false)                                                            |
-| APPLICATION\_\_RUN_MIGRATION      | Automatically run migrations on start (required on first run or after upgrade to setup database) |
-| APPLICATION\_\_HMAC_SECRET        | Secret key for hashing (generate with command `openssl rand -base64 32`)                         |
-| JWT\_\_SECRET                     | Secret key for JWT signing                                                                       |
-| RUST_LOG                          | Logging level (error, warn, info, debug)                                                         |
+| Variable | Description | Default |
+|---|---|---|
+| `DATABASE__HOST` | PostgreSQL host | `127.0.0.1` |
+| `DATABASE__PORT` | PostgreSQL port | `5432` |
+| `DATABASE__USERNAME` | Database user | *(empty — required)* |
+| `DATABASE__PASSWORD` | Database password | *(empty — required)* |
+| `DATABASE__DATABASE_NAME` | Database name | `rustatsu` |
+| `APPLICATION__PORT` | Server port | `8000` |
+| `APPLICATION__HOST` | Server host | `127.0.0.1` |
+| `APPLICATION__BASE_URL` | Public base URL for email links | `http://127.0.0.1:8000` |
+| `APPLICATION__ALLOW_REGISTRATION` | Allow user registration | `true` |
+| `APPLICATION__RUN_MIGRATION` | Auto-run migrations on start | `true` |
+| `APPLICATION__HMAC_SECRET` | **Required.** HMAC secret for token hashing | *(empty — required)* |
+| `JWT__SECRET` | **Required.** JWT signing secret | *(empty — required)* |
+| `JWT__ISS` | JWT issuer | `rustatsu` |
+| `JWT__AUD` | JWT audience | `rustatsu` |
+| `MAILER__PROVIDER` | Mailer provider (`log` or `smtp`) | `log` |
+| `MAILER__HOST` | SMTP host | *(empty)* |
+| `MAILER__PORT` | SMTP port | `587` |
+| `MAILER__USERNAME` | SMTP username | *(empty)* |
+| `MAILER__PASSWORD` | SMTP password | *(empty)* |
+| `MAILER__FROM` | Sender email address | *(empty)* |
+| `MAILER__USE_TLS` | Use STARTTLS for SMTP | `true` |
+| `CORS__ALLOWED_ORIGINS` | Allowed CORS origins (repeatable) | `https://rustatsu.abdusy.dev` |
+| `RUST_LOG` | Logging level (`error`, `warn`, `info`, `debug`) | `warn` |
+
+> **C1**: `APPLICATION__HMAC_SECRET` and `JWT__SECRET` are mandatory. The server
+> aborts at startup when they are empty.
+> **C3**: the `log` mailer is the default — it logs `to` + `subject` only (never
+> the body). Use `MAILER__PROVIDER=smtp` in production with a real SMTP provider.
+
+### Project layout
+
+```
+crates/
+  core/       # rustatsu-core: domain, application (usecases + inbound ports), infrastructure
+  http-api/   # rustatsu-http-api: Axum web layer + rustatsu-sync binary
+configuration/
+  config.yaml        # shared defaults (secrets must be provided via env vars)
+migrations/          # sqlx migrations
+```
 
 ## License
 

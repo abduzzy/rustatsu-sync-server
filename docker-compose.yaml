@@ -1,6 +1,6 @@
 services:
   rustatsu:
-    image: abduzzy/rustatsu-sync:latest
+    image: abduzy/rustatsu-sync:latest
     ports:
       - "8000:8000"
     environment:
@@ -15,12 +15,13 @@ services:
       # - APPLICATION__ALLOW_REGISTRATION=true
       # - APPLICATION__RUN_MIGRATION=TRUE
       #
-      # - APPLICATION__HMAC_SECRET=7rKPtEepmdUQSLjQuv5RzjI+uCg/GYHdpgbD6t7ZVrM=
-      # HMAC secret can be generate using: `openssl rand -base64 32`
+      # HMAC secret is required (empty in config.yaml). Generate using:
+      # `openssl rand -base64 32`
+      # - APPLICATION__HMAC_SECRET=
       #
       # - JWT__SECRET=my-secret-key
-      # - JWT__ISS=rustatsu
-      # - JWT__AUD=rustatsu
+      # - JWT_ISS=rustatsu
+      # - JWT_AUD=rustatsu
       - RUST_LOG=warn
     restart: always
     depends_on:
