@@ -138,6 +138,10 @@ async fn should_be_error_when_credential_is_invalid() {
     let response = test_state.generate_response(request).await;
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
 
+    // The app shows this text to the user.
+    let response_body = response.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(response_body, "Wrong email or password");
+
     test_state.cleanup().await;
 }
 
@@ -316,7 +320,7 @@ async fn should_be_error_when_user_is_missing_and_registration_is_disabled() {
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
 
     let response_body = response.into_body().collect().await.unwrap().to_bytes();
-    assert!(response_body.is_empty());
+    assert_eq!(response_body, "Wrong email or password");
 
     let result = sqlx::query_scalar::<_, i64>(r#"SELECT count(*) FROM users"#)
         .fetch_one(&test_state.app_state.pool)

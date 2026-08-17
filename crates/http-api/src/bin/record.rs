@@ -126,10 +126,7 @@ async fn capture_favourites(
     }
 }
 
-async fn capture_history(
-    State(state): State<Arc<RecordState>>,
-    body: Bytes,
-) -> impl IntoResponse {
+async fn capture_history(State(state): State<Arc<RecordState>>, body: Bytes) -> impl IntoResponse {
     match save_request(&state, "history", &body).await {
         Ok(path) => {
             info!(path = %path.display(), "captured history request");
@@ -142,7 +139,11 @@ async fn capture_history(
     }
 }
 
-async fn save_request(state: &RecordState, endpoint: &str, body: &Bytes) -> std::io::Result<PathBuf> {
+async fn save_request(
+    state: &RecordState,
+    endpoint: &str,
+    body: &Bytes,
+) -> std::io::Result<PathBuf> {
     let contents = match serde_json::from_slice::<serde_json::Value>(body) {
         Ok(value) => serde_json::to_vec_pretty(&value).unwrap_or_else(|_| body.to_vec()),
         Err(_) => body.to_vec(),

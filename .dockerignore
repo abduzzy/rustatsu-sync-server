@@ -3,4 +3,7 @@ target/
 # Dev/test secrets must not reach the production image (C1 requires secrets
 # to be provided via env vars, not baked into the image).
 .env
+# Host-side frontend artifacts are rebuilt in a dedicated node stage.
+web/node_modules/
+web/dist/
 

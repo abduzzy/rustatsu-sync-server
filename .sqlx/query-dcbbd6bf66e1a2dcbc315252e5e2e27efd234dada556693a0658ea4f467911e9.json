@@ -6,52 +6,112 @@
       {
         "ordinal": 0,
         "name": "manga_id",
-        "type_info": "Int8"
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "history",
+            "name": "manga_id"
+          }
+        }
       },
       {
         "ordinal": 1,
         "name": "created_at",
-        "type_info": "Int8"
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "history",
+            "name": "created_at"
+          }
+        }
       },
       {
         "ordinal": 2,
         "name": "updated_at",
-        "type_info": "Int8"
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "history",
+            "name": "updated_at"
+          }
+        }
       },
       {
         "ordinal": 3,
         "name": "chapter_id",
-        "type_info": "Int8"
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "history",
+            "name": "chapter_id"
+          }
+        }
       },
       {
         "ordinal": 4,
         "name": "page",
-        "type_info": "Int2"
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "history",
+            "name": "page"
+          }
+        }
       },
       {
         "ordinal": 5,
         "name": "scroll",
-        "type_info": "Float4"
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "history",
+            "name": "scroll"
+          }
+        }
       },
       {
         "ordinal": 6,
         "name": "percent",
-        "type_info": "Float4"
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "history",
+            "name": "percent"
+          }
+        }
       },
       {
         "ordinal": 7,
         "name": "chapters",
-        "type_info": "Int4"
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "history",
+            "name": "chapters"
+          }
+        }
       },
       {
         "ordinal": 8,
         "name": "deleted_at",
-        "type_info": "Int8"
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "history",
+            "name": "deleted_at"
+          }
+        }
       },
       {
         "ordinal": 9,
         "name": "user_id",
-        "type_info": "Int8"
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "history",
+            "name": "user_id"
+          }
+        }
       }
     ],
     "parameters": {

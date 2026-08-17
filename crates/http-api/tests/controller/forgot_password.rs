@@ -223,3 +223,42 @@ async fn should_be_error_bad_request_when_body_invalid() {
 
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 }
+
+#[tokio::test]
+async fn should_allow_retry_when_mail_cannot_be_sent() {
+    // Reserve a free port, then close it so that connecting fails.
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let mut config = TestState::create_config();
+    config.mailer.provider = "smtp".to_string();
+    config.mailer.host = "127.0.0.1".to_string();
+    config.mailer.port = port;
+    config.mailer.from = "noreply@example.com".to_string();
+    config.mailer.use_tls = false;
+
+    let mut test_state = TestState::new_with_config(true, config).await;
+    let (user, _) = test_state.generate_jwt_with_user().await;
+
+    // Same answer as for an unknown email.
+    let (status, _) = test_state
+        .post_json("/forgot-password", None, &json!({"email": user.email}))
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    let mut cleared = false;
+    for _ in 0..100 {
+        cleared = reset_token_hash(&test_state.app_state.pool, user.id)
+            .await
+            .is_none();
+        if cleared {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert!(cleared, "an undelivered token must not block a retry");
+
+    test_state.cleanup().await;
+}

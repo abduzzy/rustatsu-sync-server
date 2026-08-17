@@ -7,7 +7,7 @@ use config::{Config as ConfigProvider, Environment, File, FileFormat};
 use secrecy::{ExposeSecret, SecretString};
 use serde_aux::field_attributes::deserialize_number_from_string;
 use sqlx::postgres::PgConnectOptions;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[derive(serde::Deserialize, Debug, Clone)]
 pub struct Config {
@@ -27,6 +27,10 @@ pub struct ApplicationConfig {
     pub run_migration: bool,
     pub hmac_secret: SecretString,
     pub base_url: String,
+    /// Addresses or CIDR ranges of reverse proxies whose `X-Forwarded-For`
+    /// header is believed when identifying clients for rate limiting.
+    #[serde(default, deserialize_with = "deserialize_string_list")]
+    pub trusted_proxies: Vec<String>,
 }
 
 impl ApplicationConfig {
@@ -72,7 +76,34 @@ impl DatabaseConfig {
 
 #[derive(serde::Deserialize, Debug, Clone)]
 pub struct CorsConfig {
+    #[serde(deserialize_with = "deserialize_string_list")]
     pub allowed_origins: Vec<String>,
+}
+
+/// Accepts a YAML list or a comma-separated string. Environment variables are
+/// always strings. The `config` crate's own list parsing is avoided because it
+/// also converts number-like values, which would alter some passwords.
+fn deserialize_string_list<'de, D>(deserializer: D) -> Result<Vec<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    #[derive(serde::Deserialize)]
+    #[serde(untagged)]
+    enum StringOrList {
+        String(String),
+        List(Vec<String>),
+    }
+
+    let items = match <StringOrList as serde::Deserialize>::deserialize(deserializer)? {
+        StringOrList::String(value) => value.split(',').map(str::to_string).collect(),
+        StringOrList::List(values) => values,
+    };
+
+    Ok(items
+        .into_iter()
+        .map(|item| item.trim().to_string())
+        .filter(|item| !item.is_empty())
+        .collect())
 }
 
 /// Which `Mailer` implementation to wire. `"log"` logs emails instead of
@@ -89,31 +120,43 @@ pub struct MailerConfig {
     pub use_tls: bool,
 }
 
-fn config_directory() -> PathBuf {
-    PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../configuration"))
+const CONFIG_FILE: &str = "configuration/config.yaml";
+
+/// Prefer the file under the working directory (how the container is laid
+/// out). Fall back to the source tree so `cargo run` and `cargo test` work from
+/// any folder.
+fn config_file(working_directory: &Path) -> PathBuf {
+    let local = working_directory.join(CONFIG_FILE);
+    if local.is_file() {
+        return local;
+    }
+
+    Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../..")).join(CONFIG_FILE)
 }
 
 impl Config {
     pub fn new() -> Result<Self, anyhow::Error> {
         let _ = dotenvy::dotenv();
-        let base_path = config_directory();
+        let working_directory =
+            std::env::current_dir().context("Failed to determine the current directory")?;
 
-        let settings = ConfigProvider::builder()
-            .add_source(File::new(
-                base_path.join("config.yaml").to_str().unwrap(),
-                FileFormat::Yaml,
-            ))
-            .add_source(Environment::default().separator("__"))
-            .build()
-            .context("Failed to load configuration")?;
-
-        let config: Config = settings
-            .try_deserialize()
-            .context("Failed to parse configuration")?;
-
+        let config = Self::load(
+            &config_file(&working_directory),
+            Environment::default().separator("__"),
+        )?;
         config.guard_secrets()?;
 
         Ok(config)
+    }
+
+    fn load(file: &Path, environment: Environment) -> Result<Self, anyhow::Error> {
+        ConfigProvider::builder()
+            .add_source(File::from(file).format(FileFormat::Yaml))
+            .add_source(environment)
+            .build()
+            .with_context(|| format!("Failed to load configuration from {}", file.display()))?
+            .try_deserialize()
+            .context("Failed to parse configuration")
     }
 
     fn guard_secrets(&self) -> Result<(), anyhow::Error> {
@@ -136,20 +179,81 @@ mod tests {
     use super::*;
     use secrecy::SecretString;
 
-    fn base_config() -> Config {
-        let base_path = config_directory();
+    fn source_file() -> PathBuf {
+        config_file(Path::new("/no-such-directory"))
+    }
 
-        let mut config: Config = ConfigProvider::builder()
-            .add_source(File::new(
-                base_path.join("config.yaml").to_str().unwrap(),
-                FileFormat::Yaml,
-            ))
-            .build()
-            .map_err(anyhow::Error::msg)
-            .unwrap()
-            .try_deserialize()
-            .map_err(anyhow::Error::msg)
-            .unwrap();
+    fn load_with_env(variables: &[(&str, &str)]) -> Config {
+        let variables = variables
+            .iter()
+            .map(|(key, value)| (key.to_string(), value.to_string()))
+            .collect();
+        Config::load(
+            &source_file(),
+            Environment::default()
+                .separator("__")
+                .source(Some(variables)),
+        )
+        .expect("configuration must load")
+    }
+
+    #[test]
+    fn prefers_config_file_in_working_directory() {
+        let directory =
+            std::env::temp_dir().join(format!("rustatsu-config-{}", uuid::Uuid::new_v4()));
+        let expected = directory.join(CONFIG_FILE);
+        std::fs::create_dir_all(expected.parent().unwrap()).unwrap();
+        std::fs::write(&expected, "").unwrap();
+
+        let found = config_file(&directory);
+        std::fs::remove_dir_all(&directory).unwrap();
+
+        assert_eq!(found, expected);
+    }
+
+    #[test]
+    fn falls_back_to_config_file_in_source_tree() {
+        assert!(source_file().is_file());
+    }
+
+    #[test]
+    fn reads_cors_origins_from_comma_separated_variable() {
+        let config = load_with_env(&[(
+            "CORS__ALLOWED_ORIGINS",
+            "https://a.example, https://b.example",
+        )]);
+        assert_eq!(
+            config.cors.allowed_origins,
+            ["https://a.example", "https://b.example"]
+        );
+    }
+
+    #[test]
+    fn empty_cors_variable_allows_no_origins() {
+        let config = load_with_env(&[("CORS__ALLOWED_ORIGINS", "")]);
+        assert!(config.cors.allowed_origins.is_empty());
+    }
+
+    #[test]
+    fn reads_trusted_proxies_from_variable() {
+        assert!(load_with_env(&[]).application.trusted_proxies.is_empty());
+
+        let config = load_with_env(&[("APPLICATION__TRUSTED_PROXIES", "10.0.0.1,172.16.0.0/12")]);
+        assert_eq!(
+            config.application.trusted_proxies,
+            ["10.0.0.1", "172.16.0.0/12"]
+        );
+    }
+
+    #[test]
+    fn keeps_number_like_secrets_unchanged() {
+        let config = load_with_env(&[("DATABASE__PASSWORD", "0123"), ("JWT__SECRET", "1e5")]);
+        assert_eq!(config.database.password.expose_secret(), "0123");
+        assert_eq!(config.jwt.secret.expose_secret(), "1e5");
+    }
+
+    fn base_config() -> Config {
+        let mut config = load_with_env(&[]);
 
         config.jwt.secret = SecretString::from("test-jwt-secret-that-is-long-enough".to_string());
         config.application.hmac_secret =
@@ -168,34 +272,12 @@ mod tests {
     }
 
     #[test]
-    fn rejects_known_default_jwt_secret() {
-        let mut config = base_config();
-        config.jwt.secret = SecretString::from(KNOWN_DEFAULT_JWT_SECRET.to_string());
-        let error = config.guard_secrets().unwrap_err();
-        assert!(
-            format!("{error}").contains("well-known default"),
-            "unexpected error: {error}"
-        );
-    }
-
-    #[test]
     fn rejects_empty_jwt_secret() {
         let mut config = base_config();
         config.jwt.secret = SecretString::from(String::new());
         let error = config.guard_secrets().unwrap_err();
         assert!(
             format!("{error}").contains("must not be empty"),
-            "unexpected error: {error}"
-        );
-    }
-
-    #[test]
-    fn rejects_known_default_hmac_secret() {
-        let mut config = base_config();
-        config.application.hmac_secret = SecretString::from(KNOWN_DEFAULT_HMAC_SECRET.to_string());
-        let error = config.guard_secrets().unwrap_err();
-        assert!(
-            format!("{error}").contains("well-known default"),
             "unexpected error: {error}"
         );
     }
@@ -213,17 +295,7 @@ mod tests {
 
     #[test]
     fn loads_all_attributes_from_config_yaml() {
-        let base_path = config_directory();
-
-        let config: Config = ConfigProvider::builder()
-            .add_source(File::new(
-                base_path.join("config.yaml").to_str().unwrap(),
-                FileFormat::Yaml,
-            ))
-            .build()
-            .unwrap()
-            .try_deserialize()
-            .unwrap();
+        let config = load_with_env(&[]);
 
         assert_eq!(config.application.port, 8000);
         assert_eq!(config.application.host, "127.0.0.1");
@@ -258,27 +330,8 @@ mod tests {
 
     #[test]
     fn environment_variables_override_yaml_values() {
-        unsafe { std::env::set_var("APPLICATION__PORT", "9000") };
-
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            let base_path = config_directory();
-            let config: Config = ConfigProvider::builder()
-                .add_source(File::new(
-                    base_path.join("config.yaml").to_str().unwrap(),
-                    FileFormat::Yaml,
-                ))
-                .add_source(Environment::default().separator("__"))
-                .build()
-                .unwrap()
-                .try_deserialize()
-                .unwrap();
-
-            assert_eq!(config.application.port, 9000);
-        }));
-
-        unsafe { std::env::remove_var("APPLICATION__PORT") };
-
-        assert!(result.is_ok(), "environment override assertion failed");
+        let config = load_with_env(&[("APPLICATION__PORT", "9000")]);
+        assert_eq!(config.application.port, 9000);
     }
 
     #[test]

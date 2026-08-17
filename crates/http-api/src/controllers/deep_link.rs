@@ -47,18 +47,20 @@ pub async fn reset_password(
 <head>
     <meta charset="UTF-8">
     <title>Reset password</title>
-    <script type="text/javascript">
-        window.location.href = "{0}";
-    </script>
 </head>
 <body style="font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif;">
 <main>
-    <p>If you are not redirected automatically, <a href="{}">click here</a>.</p>
+    <p>If the Kotatsu app doesn't open, <a href="{0}">open it here</a>.</p>
+    <p>No app on this device? <a href="../reset-password#{1}">Reset your password in the browser</a>.</p>
 </main>
+<script>
+    // Last, so the page can be read if no app opens.
+    window.location.href = "{0}";
+</script>
 </body>
 </html>
         "#,
-        deep_link
+        deep_link, token
     );
 
     Ok(Html(page))

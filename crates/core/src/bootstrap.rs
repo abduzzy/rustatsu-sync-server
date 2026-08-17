@@ -10,6 +10,7 @@ use tracing::{info, warn};
 
 use crate::{
     application::{
+        backup::{port::BackupService, service::BackupServiceImpl},
         favourite::{
             get_user_favourite_resource::GetUserFavouriteResourceUseCase,
             insert_user_favourite_resource::InsertUserFavouriteResourceUseCase,
@@ -20,6 +21,7 @@ use crate::{
             insert_user_history_resource::InsertUserHistoryResourceUseCase,
             port::{HistorySyncService, HistorySyncServiceImpl},
         },
+        library::{port::LibraryService, service::LibraryServiceImpl},
         manga::{
             get_manga_by_id::GetMangaByIdUseCase,
             list_manga::ListMangaUseCase,
@@ -40,11 +42,14 @@ use crate::{
     config::{Config, MailerConfig},
     domain::notification::port::Mailer,
     infrastructure::{
+        backup::zip_file::ZipBackupFile,
         mail::{LogMailer, SmtpMailer},
         postgres::{
+            backup::PostgreSQLBackupRepository,
             category::PostgreSQLCategoryRepository,
             favourite::PostgreSQLFavouriteRepository,
             history::PostgreSQLHistoryRepository,
+            library::PostgreSQLLibraryRepository,
             manga::PostgreSQLMangaRepository,
             sync::{PostgreSQLFavouriteSyncRepository, PostgreSQLHistorySyncRepository},
             tag::PostgreSQLTagRepository,
@@ -66,6 +71,8 @@ pub struct Services {
     pub user_query_service: Arc<dyn UserQueryService>,
     pub favourite_sync_service: Arc<dyn FavouriteSyncService>,
     pub history_sync_service: Arc<dyn HistorySyncService>,
+    pub library_service: Arc<dyn LibraryService>,
+    pub backup_service: Arc<dyn BackupService>,
 }
 
 /// The composed application handed to the HTTP API driving adapter.
@@ -173,6 +180,21 @@ pub async fn build(config: Config) -> Result<App, anyhow::Error> {
         allow_to_register: config.application.allow_registration,
     };
 
+    let library_service = LibraryServiceImpl {
+        library_repository: Arc::new(PostgreSQLLibraryRepository { pool: pool.clone() }),
+        category_repository: category_repository.clone(),
+    };
+    let backup_service = BackupServiceImpl {
+        backup_file: Arc::new(ZipBackupFile::default()),
+        backup_repository: Arc::new(PostgreSQLBackupRepository { pool: pool.clone() }),
+        history_repository,
+        category_repository,
+        favourite_repository,
+        manga_repository,
+        tag_repository,
+        slots: BackupServiceImpl::new_slots(),
+    };
+
     // --- composite inbound-port services ---
     let services = Arc::new(Services {
         manga_query_service: Arc::new(MangaQueryServiceImpl {
@@ -196,6 +218,8 @@ pub async fn build(config: Config) -> Result<App, anyhow::Error> {
             insert_user_history_resource_use_case,
             get_user_history_resource_use_case,
         }),
+        library_service: Arc::new(library_service),
+        backup_service: Arc::new(backup_service),
     });
 
     Ok(App {

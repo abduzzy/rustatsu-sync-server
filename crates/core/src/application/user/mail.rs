@@ -9,11 +9,21 @@ impl ForgotPasswordMail {
         MailEnvelope {
             to,
             subject: "Reset Your Password".to_string(),
-            body: self.generate_body(),
+            text_body: self.generate_text_body(),
+            html_body: self.generate_html_body(),
         }
     }
 
-    fn generate_body(&self) -> String {
+    fn generate_text_body(&self) -> String {
+        format!(
+            "We received a request to reset your password.\n\n\
+             You can reset your password at {}\n\n\
+             If you didn't make this request, please ignore this email.\n",
+            self.url
+        )
+    }
+
+    fn generate_html_body(&self) -> String {
         format!(
             r#"
 <!DOCTYPE html>

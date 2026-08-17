@@ -286,3 +286,48 @@ async fn should_be_error_bad_request_when_request_body_is_empty() {
 
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 }
+
+#[tokio::test]
+async fn should_log_in_with_new_password_that_has_spaces_around_it() {
+    let mut test_state = TestState::new(true).await;
+    let (user, _) = test_state.generate_jwt_with_user().await;
+    let token = test_state
+        .app_state
+        .password_reset_service
+        .request_reset(&user.email, "http://localhost")
+        .await
+        .unwrap()
+        .unwrap();
+
+    let password = " new password ";
+    let (status, _) = test_state
+        .post_json(
+            "/reset-password",
+            None,
+            &json!({"reset_token": token, "password": password}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, _) = test_state
+        .post_json(
+            "/auth",
+            None,
+            &json!({"email": user.email, "password": password}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // The used link no longer works, and the message is fit for the user.
+    let (status, body) = test_state
+        .post_json(
+            "/reset-password",
+            None,
+            &json!({"reset_token": token, "password": password}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(body, "The reset link is invalid or has expired");
+
+    test_state.cleanup().await;
+}

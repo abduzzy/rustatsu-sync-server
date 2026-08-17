@@ -9,6 +9,16 @@ use tracing_panic::panic_hook;
 
 #[tokio::main]
 async fn main() -> ExitCode {
+    if std::env::args().nth(1).as_deref() == Some("healthcheck") {
+        return match rustatsu_http_api::healthcheck::run() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("{error:#}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+
     let subscriber = get_subscriber("rustatsu-sync".into(), "info".into(), std::io::stdout);
     init_subscriber(subscriber);
     std::panic::set_hook(Box::new(panic_hook));

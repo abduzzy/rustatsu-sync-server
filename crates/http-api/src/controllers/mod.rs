@@ -1,7 +1,8 @@
+pub mod api_v1;
 pub mod auth;
 pub mod deep_link;
 pub mod forgot_password;
-pub mod home;
+pub mod health;
 pub mod manga;
 pub mod me;
 pub mod reset_password;

@@ -9,6 +9,9 @@ use chrono::Utc;
 use secrecy::{ExposeSecret, SecretString};
 use tracing::{Level, instrument};
 
+/// Shown to the user by the app and the web.
+const INVALID_LINK: &str = "The reset link is invalid or has expired";
+
 pub struct ResetUserPasswordUseCase {
     pub user_repository: Arc<dyn UserRepository>,
     pub password_manager: Arc<dyn PasswordManager>,
@@ -25,9 +28,7 @@ impl ResetUserPasswordUseCase {
             .user_repository
             .get_by_password_reset_token_hash(&hashed_token)
             .await?
-            .ok_or(ApplicationError::ResourceNotFound(
-                "user is missing".to_string(),
-            ))?;
+            .ok_or(ApplicationError::ResourceNotFound(INVALID_LINK.to_string()))?;
 
         let now = Utc::now().timestamp();
         let is_expired = user
@@ -35,15 +36,13 @@ impl ResetUserPasswordUseCase {
             .map(|expires_at| expires_at <= now)
             .unwrap_or(true);
         if is_expired {
-            return Err(ApplicationError::ResourceNotFound(
-                "user is missing".to_string(),
-            ));
+            return Err(ApplicationError::ResourceNotFound(INVALID_LINK.to_string()));
         }
 
         // hash new password
         let hashed_password = self
             .password_manager
-            .hash_password(data.password.expose_secret().trim())?;
+            .hash_password(data.password.expose_secret())?;
 
         // update user password
         self.user_repository

@@ -10,11 +10,13 @@ use tracing::info;
 pub mod controllers;
 pub mod dto;
 pub mod error;
+pub mod healthcheck;
 pub mod middlewares;
 pub mod model;
 pub mod routes;
 pub mod state;
 pub mod telemetry;
+pub mod webui;
 
 pub async fn run() -> Result<(), anyhow::Error> {
     let config = Config::new().context("Failed to read configuration.")?;

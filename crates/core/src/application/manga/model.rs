@@ -1,3 +1,4 @@
+use crate::application::text::truncate_field;
 use crate::domain::manga::model::{Manga, MangaPagination};
 
 use crate::application::manga_tag::model::MangaTagDto;
@@ -27,35 +28,29 @@ impl MangaDto {
     }
 }
 
-// Strings arriving from clients get truncated to the DB column limits; log
-// when that happens so silently truncated sync data is observable.
-fn truncate_field(field_name: &str, value: String, max_len: usize) -> String {
-    if value.chars().count() > max_len {
-        tracing::debug!("truncating manga {field_name} to {max_len} chars");
-    }
-    value.chars().take(max_len).collect()
-}
-
 impl From<MangaDto> for Manga {
     fn from(value: MangaDto) -> Self {
-        let title = truncate_field("title", value.title, 1020);
+        let title = truncate_field("manga title", value.title, 1020);
         let alt_title = value
             .alt_title
-            .map(|val| truncate_field("alt_title", val, 1020));
-        let url = truncate_field("url", value.url, 1020);
-        let public_url = truncate_field("public_url", value.public_url, 1020);
-        let cover_url = truncate_field("cover_url", value.cover_url, 1020);
+            .map(|val| truncate_field("manga alt_title", val, 1020));
+        let url = truncate_field("manga url", value.url, 1020);
+        let public_url = truncate_field("manga public_url", value.public_url, 1020);
+        let cover_url = truncate_field("manga cover_url", value.cover_url, 1020);
         let large_cover_url = value
             .large_cover_url
-            .map(|val| truncate_field("large_cover_url", val, 1020));
-        let author = value.author.map(|val| truncate_field("author", val, 120));
-        let source = truncate_field("source", value.source, 120);
+            .map(|val| truncate_field("manga large_cover_url", val, 1020));
+        let author = value
+            .author
+            .map(|val| truncate_field("manga author", val, 120));
+        let source = truncate_field("manga source", value.source, 120);
         // Single place that derives `content_rating` from `nsfw` when a client
         // only sent the boolean (legacy Kotatsu clients). Both DB
         // columns are stored independently, so writes normalize the pair here.
         let content_rating = value
             .content_rating
-            .or_else(|| value.nsfw.then_some("ADULT".to_string()));
+            .or_else(|| value.nsfw.then_some("ADULT".to_string()))
+            .map(|val| truncate_field("manga content_rating", val, 100));
 
         Manga {
             id: value.id,
@@ -68,7 +63,9 @@ impl From<MangaDto> for Manga {
             content_rating,
             cover_url,
             large_cover_url,
-            state: value.state,
+            state: value
+                .state
+                .map(|val| truncate_field("manga state", val, 24)),
             author,
             source,
         }

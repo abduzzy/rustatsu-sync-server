@@ -5,6 +5,12 @@ This project serves as a personal deep dive into the Axum framework and the Rust
 
 - kotatsu-syncserver: [https://github.com/KotatsuApp/kotatsu-syncserver](https://github.com/KotatsuApp/kotatsu-syncserver)
 
+## Documentation
+
+See [docs/](docs/README.md) for requirements, architecture, API design, operations and known
+gaps. Read [Upgrading](docs/operations.md#upgrading-from-an-older-version) before updating an existing
+server.
+
 ## Tech Stack
 
 - Language: Rust
@@ -25,8 +31,7 @@ This project serves as a personal deep dive into the Axum framework and the Rust
 3. Performance optimization: refactored the manga saving logic to reduce database overhead.
    Used HashMaps and HashSets to deduplicate data before execution, the system significantly reduces query usage and improves overall query time.
 4. Secret handling: no secrets are committed to the repository. `APPLICATION__HMAC_SECRET` and
-   `JWT__SECRET` are **required** — the server refuses to start with an empty value or with the
-   well-known defaults that shipped in older versions.
+   `JWT__SECRET` are **required** — the server refuses to start with an empty value.
 5. Configuration: a single `configuration/config.yaml` provides defaults; all secrets and
    environment-specific values are supplied via environment variables.
 
@@ -38,12 +43,13 @@ The easiest way to run Rustatsu is using Docker. You can pull the image directly
 docker pull abduzzy/rustatsu-sync:latest
 ```
 
-then run with:
+Generate two secrets with `openssl rand -base64 32`, save them, and reuse them every time
+you recreate the container. Then run:
 
 ```sh
 docker run -d \
   --name rustatsu-sync \
-  -p 8080:8080 \
+  -p 8000:8000 \
   -e DATABASE__HOST=your_db_host \
   -e DATABASE__PORT=5432 \
   -e DATABASE__USERNAME=postgres \
@@ -53,8 +59,8 @@ docker run -d \
   -e APPLICATION__HOST=0.0.0.0 \
   -e APPLICATION__BASE_URL=http://127.0.0.1:8000 \
   -e APPLICATION__RUN_MIGRATION=true \
-  -e APPLICATION__HMAC_SECRET=$(openssl rand -base64 32) \
-  -e JWT__SECRET=$(openssl rand -base64 32) \
+  -e APPLICATION__HMAC_SECRET=your_saved_hmac_secret \
+  -e JWT__SECRET=your_saved_jwt_secret \
   -e RUST_LOG=info \
   abduzzy/rustatsu-sync:latest
 ```
@@ -79,15 +85,17 @@ services:
       - APPLICATION__HOST=0.0.0.0
       - APPLICATION__BASE_URL=http://127.0.0.1:8000
       # - APPLICATION__ALLOW_REGISTRATION=true
-      # - APPLICATION__RUN_MIGRATION=TRUE
+      # - APPLICATION__RUN_MIGRATION=true
       #
-      # Required: HMAC secret can be generated with: `openssl rand -base64 32`
-      # - APPLICATION__HMAC_SECRET=<your-hmac-secret>
+      # Required. Put both in a `.env` file next to this one, generated with
+      # `openssl rand -base64 32`. Keep them the same between restarts.
+      - APPLICATION__HMAC_SECRET=${APPLICATION__HMAC_SECRET:?set it in .env}
+      - JWT__SECRET=${JWT__SECRET:?set it in .env}
+      # - JWT__ISS=rustatsu
+      # - JWT__AUD=rustatsu
       #
-      # Required: JWT signing secret
-      # - JWT__SECRET=<your-jwt-secret>
-      # - JWT_ISS=rustatsu
-      # - JWT_AUD=rustatsu
+      # Behind a reverse proxy, set its address so rate limits work per person.
+      # - APPLICATION__TRUSTED_PROXIES=172.16.0.0/12
       - RUST_LOG=info
     restart: always
     depends_on:
@@ -121,6 +129,7 @@ environment-specific values are supplied via environment variables using
 | `APPLICATION__PORT` | Server port | `8000` |
 | `APPLICATION__HOST` | Server host | `127.0.0.1` |
 | `APPLICATION__BASE_URL` | Public base URL for email links | `http://127.0.0.1:8000` |
+| `APPLICATION__TRUSTED_PROXIES` | Reverse proxy addresses or CIDR ranges, separated by commas. Needed for correct rate limits behind a proxy | *(empty)* |
 | `APPLICATION__ALLOW_REGISTRATION` | Allow user registration | `true` |
 | `APPLICATION__RUN_MIGRATION` | Auto-run migrations on start | `true` |
 | `APPLICATION__HMAC_SECRET` | **Required.** HMAC secret for token hashing | *(empty — required)* |
@@ -133,8 +142,8 @@ environment-specific values are supplied via environment variables using
 | `MAILER__USERNAME` | SMTP username | *(empty)* |
 | `MAILER__PASSWORD` | SMTP password | *(empty)* |
 | `MAILER__FROM` | Sender email address | *(empty)* |
-| `MAILER__USE_TLS` | Use STARTTLS for SMTP | `true` |
-| `CORS__ALLOWED_ORIGINS` | Allowed CORS origins (repeatable) | `https://rustatsu.abdusy.dev` |
+| `MAILER__USE_TLS` | Encrypt SMTP: implicit TLS on port 465, STARTTLS on others | `true` |
+| `CORS__ALLOWED_ORIGINS` | Allowed CORS origins, separated by commas. The built-in web app doesn't need this | `https://rustatsu.abdusy.dev` |
 | `RUST_LOG` | Logging level (`error`, `warn`, `info`, `debug`) | `warn` |
 
 > **C1**: `APPLICATION__HMAC_SECRET` and `JWT__SECRET` are mandatory. The server
@@ -151,7 +160,75 @@ crates/
 configuration/
   config.yaml        # shared defaults (secrets must be provided via env vars)
 migrations/          # sqlx migrations
+web/                 # Vue 3 + Nuxt UI SPA (embedded into the binary)
 ```
+
+## Web UI
+
+The server ships a small web interface for browsing and managing your saved
+history and favourites. It is a Vue 3 single-page app built with
+[Nuxt UI](https://ui.nuxt.com) (component library only) that talks to the same
+JSON API the Kotatsu app uses — same origin, JWT in `Authorization` headers
+only, no CORS changes.
+
+### Features
+
+- Login page (`POST /auth`); the JWT is stored in `localStorage`.
+- History: grid of your reading history with cover, title, source, last-read
+  time and reading progress; searchable; remove entries (soft-delete via the
+  sync API).
+- Favourites: grouped by category (respecting `track`/`show_in_lib`), with
+  pinned state and per-category removal.
+- Manga detail: cover, alt title, author, rating, state, tags, source and a
+  link to the original page.
+- Responsive layout with dark/light theme toggle.
+
+### Dev workflow
+
+Run the API server (against your configured PostgreSQL):
+
+```sh
+cargo run
+```
+
+In a second terminal, start the Vite dev server (proxies all requests to
+`http://127.0.0.1:8000`, so the SPA and API share an origin):
+
+```sh
+npm --prefix web run dev
+```
+
+Open http://127.0.0.1:5173. Editing a file hot-reloads the SPA; API calls are
+forwarded to the running Rust server.
+
+### Production build
+
+The built SPA is embedded into the `rustatsu-sync` binary via `rust-embed`, so
+the container image stays a single `distroless/static` image with no extra
+files.
+
+```sh
+npm --prefix web run build
+cargo build --release
+```
+
+> If the frontend has not been built, `cargo build`/`cargo test` still work:
+> a stub `web/dist/index.html` is generated (via `crates/http-api/build.rs`)
+> so no Node installation is required to build or test the server.
+
+`just` shortcuts:
+
+```sh
+just web-install   # npm install
+just web-dev       # Vite dev server (needs the API running on :8000)
+just web-build     # build web/dist
+just web-test      # run the web tests
+just build         # web-build + cargo build --release
+```
+
+Routes: `/` serves the SPA; client-side routes (`/history`, `/favourites`,
+`/manga/{id}`) are served by the SPA shell for HTML navigation requests, while
+API traffic keeps the JSON contract unchanged.
 
 ## License
 

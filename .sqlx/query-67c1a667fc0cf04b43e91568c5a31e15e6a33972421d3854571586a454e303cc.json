@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                UPDATE users\n                SET\n                    password_reset_token_hash = NULL,\n                    password_reset_token_expires_at = NULL\n                WHERE id = $1 AND password_reset_token_hash = $2;\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bpchar"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "67c1a667fc0cf04b43e91568c5a31e15e6a33972421d3854571586a454e303cc"
+}

@@ -11,6 +11,10 @@ pub enum DomainError {
     #[error("conflict: {0}")]
     Conflict(String),
 
+    /// A backup file that can't be used. The message is shown to the user.
+    #[error("invalid backup: {0}")]
+    InvalidBackup(String),
+
     #[error("password error: {0}")]
     PasswordManagerError(#[source] anyhow::Error),
 

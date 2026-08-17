@@ -1,6 +1,8 @@
 use std::sync::Arc;
 
-use crate::application::{error::ApplicationError, manga_tag::model::MangaTagDto};
+use crate::application::{
+    error::ApplicationError, manga_tag::model::MangaTagDto, text::truncate_field,
+};
 use crate::domain::tag::model::Tag;
 use crate::domain::tag::port::TagRepository;
 
@@ -30,9 +32,9 @@ impl From<TagDto> for Tag {
     fn from(value: TagDto) -> Self {
         Tag {
             id: value.id,
-            title: value.title,
-            key: value.key,
-            source: value.source,
+            title: truncate_field("tag title", value.title, 250),
+            key: truncate_field("tag key", value.key, 120),
+            source: truncate_field("tag source", value.source, 120),
             pinned: value.pinned,
         }
     }

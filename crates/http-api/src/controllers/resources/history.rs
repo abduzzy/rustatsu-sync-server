@@ -1,9 +1,17 @@
 use std::sync::Arc;
 
-use axum::{Extension, Json, extract::State, http::StatusCode, response::IntoResponse};
+use axum::{
+    Extension, Json,
+    extract::State,
+    http::{HeaderMap, StatusCode},
+    response::IntoResponse,
+};
 
 use crate::{
-    dto::{request::UserHistoryRequest, response::UserHistoryResponse},
+    dto::{
+        request::UserHistoryRequest, response::UserHistoryResponse,
+        unknown_fields::WithUnknownFields,
+    },
     error::Error,
     model::User,
     state::SharedAppState,
@@ -23,8 +31,10 @@ pub async fn index(
 pub async fn store(
     Extension(user): Extension<Arc<User>>,
     State(app_state): State<SharedAppState>,
-    Json(user_history): Json<UserHistoryRequest>,
+    headers: HeaderMap,
+    Json(upload): Json<WithUnknownFields<UserHistoryRequest>>,
 ) -> Result<impl IntoResponse, Error> {
+    let user_history = upload.report(&headers);
     let request = user_history.clone();
     app_state
         .history_sync_service

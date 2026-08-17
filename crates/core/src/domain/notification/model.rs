@@ -1,5 +1,6 @@
 pub struct MailEnvelope {
     pub to: String,
     pub subject: String,
-    pub body: String,
+    pub text_body: String,
+    pub html_body: String,
 }

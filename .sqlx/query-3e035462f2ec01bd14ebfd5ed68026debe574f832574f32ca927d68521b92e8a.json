@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                UPDATE favourites\n                SET deleted_at = $4, web_changed_at = $4\n                WHERE user_id = $1 AND category_id = $2 AND manga_id = $3 AND deleted_at = 0;\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3e035462f2ec01bd14ebfd5ed68026debe574f832574f32ca927d68521b92e8a"
+}

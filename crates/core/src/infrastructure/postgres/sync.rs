@@ -19,10 +19,10 @@ use tracing::{Level, info, instrument};
 
 use crate::infrastructure::postgres::error::map_sqlx_error;
 
-const MAX_DEADLOCK_RETRIES: u32 = 4;
-const DEADLOCK_BACKOFF_BASE_MS: u64 = 50;
+pub(super) const MAX_DEADLOCK_RETRIES: u32 = 4;
+pub(super) const DEADLOCK_BACKOFF_BASE_MS: u64 = 50;
 
-fn is_sqlx_deadlock(error: &sqlx::Error) -> bool {
+pub(super) fn is_sqlx_deadlock(error: &sqlx::Error) -> bool {
     error
         .as_database_error()
         .and_then(|db_err| db_err.code())
@@ -310,7 +310,14 @@ async fn insert_categories(
                 "order" = EXCLUDED.order,
                 track = EXCLUDED.track,
                 show_in_lib = EXCLUDED.show_in_lib,
-                deleted_at = EXCLUDED.deleted_at;
+                deleted_at = EXCLUDED.deleted_at
+                -- A phone may flip the deleted state only with a change newer than
+                -- the last one made on the web (docs/adr/0004).
+                WHERE (
+                    categories.web_changed_at = 0
+                    OR (categories.deleted_at = 0) = (EXCLUDED.deleted_at = 0)
+                    OR GREATEST(EXCLUDED.created_at, EXCLUDED.deleted_at) > categories.web_changed_at
+                );
         "#,
         );
 
@@ -346,7 +353,14 @@ async fn insert_favourites(
                 created_at = EXCLUDED.created_at,
                 sort_key = EXCLUDED.sort_key,
                 deleted_at = EXCLUDED.deleted_at,
-                pinned = EXCLUDED.pinned;
+                pinned = EXCLUDED.pinned
+                -- A phone may flip the deleted state only with a change newer than
+                -- the last one made on the web (docs/adr/0004).
+                WHERE (
+                    favourites.web_changed_at = 0
+                    OR (favourites.deleted_at = 0) = (EXCLUDED.deleted_at = 0)
+                    OR GREATEST(EXCLUDED.created_at, EXCLUDED.deleted_at) > favourites.web_changed_at
+                );
         "#,
         );
 
@@ -391,7 +405,14 @@ async fn insert_history(conn: &mut PgConnection, history: &[History]) -> Result<
                     deleted_at = EXCLUDED.deleted_at
                 -- Never let a stale client clobber newer rows (mirrors the
                 -- legacy `existed.updatedAt > history.updatedAt -> skip` guard).
-                WHERE history.updated_at <= EXCLUDED.updated_at;
+                WHERE history.updated_at <= EXCLUDED.updated_at
+                -- A phone may flip the deleted state only with a change newer than
+                -- the last one made on the web (docs/adr/0004).
+                AND (
+                    history.web_changed_at = 0
+                    OR (history.deleted_at = 0) = (EXCLUDED.deleted_at = 0)
+                    OR GREATEST(EXCLUDED.created_at, EXCLUDED.updated_at, EXCLUDED.deleted_at) > history.web_changed_at
+                );
             "#,
         );
 
@@ -403,7 +424,10 @@ async fn insert_history(conn: &mut PgConnection, history: &[History]) -> Result<
 
 #[cfg(test)]
 mod tests {
-    use sqlx::{Executor, PgPool, postgres::PgPoolOptions};
+    use sqlx::{
+        Executor, PgPool,
+        postgres::{PgConnectOptions, PgPoolOptions},
+    };
     use uuid::Uuid;
 
     use super::{PostgreSQLFavouriteSyncRepository, PostgreSQLHistorySyncRepository};
@@ -427,58 +451,72 @@ mod tests {
     struct TestDb {
         name: String,
         pool: PgPool,
+        options: PgConnectOptions,
     }
 
-    async fn setup() -> Option<TestDb> {
-        let database_url = std::env::var("DATABASE_URL").ok()?;
-
-        let admin_pool = PgPoolOptions::new()
+    async fn admin_pool(options: PgConnectOptions) -> PgPool {
+        PgPoolOptions::new()
             .max_connections(1)
-            .connect(&database_url)
+            .connect_with(options)
             .await
-            .ok()?;
+            .expect("failed to connect with DATABASE_URL")
+    }
+
+    /// Returns `None` only when `DATABASE_URL` isn't set outside CI. Any other
+    /// problem fails the test instead of skipping it.
+    async fn setup() -> Option<TestDb> {
+        let Ok(database_url) = std::env::var("DATABASE_URL") else {
+            assert!(
+                std::env::var("CI").is_err(),
+                "DATABASE_URL must be set in CI"
+            );
+            eprintln!("skipped: DATABASE_URL is not set");
+            return None;
+        };
+        let options: PgConnectOptions = database_url.parse().expect("invalid DATABASE_URL");
 
         let name = format!("rustatsu_test_{}", Uuid::new_v4().simple());
-        admin_pool
-            .execute(format!("CREATE DATABASE {};", name).as_str())
+        admin_pool(options.clone())
             .await
-            .ok()?;
-        drop(admin_pool);
+            .execute(sqlx::AssertSqlSafe(format!("CREATE DATABASE {name};")))
+            .await
+            .expect("failed to create the test database");
 
         let pool = PgPoolOptions::new()
             .max_connections(2)
-            .connect(format!("{}/{}", database_url, name).as_str())
+            .connect_with(options.clone().database(&name))
             .await
-            .ok()?;
+            .expect("failed to connect to the test database");
 
-        sqlx::migrate!("../../migrations").run(&pool).await.ok()?;
+        sqlx::migrate!("../../migrations")
+            .run(&pool)
+            .await
+            .expect("failed to run migrations");
 
         sqlx::query("INSERT INTO users (id, email, password, nickname, favourites_sync_timestamp, history_sync_timestamp) VALUES ($1, 'test@email.com', 'password', 'test', NULL, NULL)")
             .bind(USER_ID)
             .execute(&pool)
             .await
-            .ok()?;
+            .expect("failed to create the test user");
 
-        Some(TestDb { name, pool })
+        Some(TestDb {
+            name,
+            pool,
+            options,
+        })
     }
 
     async fn cleanup(test_db: TestDb) {
         test_db.pool.close().await;
 
-        let database_url = std::env::var("DATABASE_URL").ok();
-        if let Some(database_url) = database_url {
-            let admin_pool = PgPoolOptions::new()
-                .max_connections(1)
-                .connect(&database_url)
-                .await;
-            if let Ok(admin_pool) = admin_pool {
-                let _ = admin_pool
-                    .execute(
-                        format!("DROP DATABASE IF EXISTS {} WITH (FORCE);", test_db.name).as_str(),
-                    )
-                    .await;
-            }
-        }
+        admin_pool(test_db.options)
+            .await
+            .execute(sqlx::AssertSqlSafe(format!(
+                "DROP DATABASE IF EXISTS {} WITH (FORCE);",
+                test_db.name
+            )))
+            .await
+            .expect("failed to drop the test database");
     }
 
     fn manga(id: i64) -> Manga {
@@ -624,5 +662,168 @@ mod tests {
         );
 
         cleanup(test_db).await;
+    }
+
+    const WEB: i64 = 5_000;
+
+    fn category(created_at: i64, deleted_at: i64) -> Category {
+        Category {
+            id: 1,
+            created_at,
+            sort_key: 0,
+            title: "category".to_string(),
+            order: "NEWEST".to_string(),
+            user_id: USER_ID,
+            track: false,
+            show_in_lib: true,
+            deleted_at,
+        }
+    }
+
+    fn favourite(created_at: i64, deleted_at: i64, sort_key: i32) -> Favourite {
+        Favourite {
+            manga_id: 1,
+            category_id: 1,
+            user_id: USER_ID,
+            sort_key,
+            created_at,
+            deleted_at,
+            pinned: false,
+        }
+    }
+
+    async fn sync_favourites(pool: &PgPool, category: Category, favourite: Favourite) {
+        PostgreSQLFavouriteSyncRepository { pool: pool.clone() }
+            .sync_all(
+                USER_ID,
+                FavouriteSyncData {
+                    manga: vec![manga(1)],
+                    tags: vec![],
+                    manga_tags: vec![],
+                    categories: vec![category],
+                    favourites: vec![favourite],
+                    sync_time: 1,
+                },
+            )
+            .await
+            .unwrap();
+    }
+
+    async fn sync_history(pool: &PgPool, created_at: i64, updated_at: i64, deleted_at: i64) {
+        PostgreSQLHistorySyncRepository { pool: pool.clone() }
+            .sync_all(
+                USER_ID,
+                HistorySyncData {
+                    manga: vec![manga(1)],
+                    tags: vec![],
+                    manga_tags: vec![],
+                    history: vec![History {
+                        manga_id: 1,
+                        created_at,
+                        updated_at,
+                        chapter_id: 1,
+                        page: 1,
+                        scroll: 0.0,
+                        percent: 0.5,
+                        chapters: 1,
+                        deleted_at,
+                        user_id: USER_ID,
+                    }],
+                    sync_time: 1,
+                },
+            )
+            .await
+            .unwrap();
+    }
+
+    async fn change_on_web(pool: &PgPool, table: &str, deleted_at: i64) {
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "UPDATE {table} SET deleted_at = $1, web_changed_at = $2"
+        )))
+        .bind(deleted_at)
+        .bind(WEB)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+
+    async fn deleted_at(pool: &PgPool, table: &str) -> i64 {
+        sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT deleted_at FROM {table}"
+        )))
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn phone_can_change_favourites_never_touched_on_web() {
+        let Some(db) = setup().await else { return };
+
+        // Zero timestamps too: rows without a web change must behave as before.
+        sync_favourites(&db.pool, category(0, 0), favourite(0, 9, 0)).await;
+        sync_favourites(&db.pool, category(0, 0), favourite(0, 0, 0)).await;
+        assert_eq!(deleted_at(&db.pool, "favourites").await, 0);
+
+        cleanup(db).await;
+    }
+
+    #[tokio::test]
+    async fn stale_phone_cannot_undo_web_removal_of_favourite() {
+        let Some(db) = setup().await else { return };
+        sync_favourites(&db.pool, category(1, 0), favourite(1, 0, 0)).await;
+        change_on_web(&db.pool, "favourites", WEB).await;
+
+        sync_favourites(&db.pool, category(1, 0), favourite(1, 0, 0)).await;
+        assert_eq!(deleted_at(&db.pool, "favourites").await, WEB);
+
+        // Added again on the phone after the web removal.
+        sync_favourites(&db.pool, category(1, 0), favourite(WEB + 1, 0, 0)).await;
+        assert_eq!(deleted_at(&db.pool, "favourites").await, 0);
+
+        cleanup(db).await;
+    }
+
+    #[tokio::test]
+    async fn stale_phone_cannot_undo_web_restore_of_favourite_and_category() {
+        let Some(db) = setup().await else { return };
+        sync_favourites(&db.pool, category(1, 2), favourite(1, 2, 0)).await;
+        change_on_web(&db.pool, "favourites", 0).await;
+        change_on_web(&db.pool, "categories", 0).await;
+
+        sync_favourites(&db.pool, category(1, 2), favourite(1, 2, 0)).await;
+        assert_eq!(deleted_at(&db.pool, "favourites").await, 0);
+        assert_eq!(deleted_at(&db.pool, "categories").await, 0);
+
+        // Other edits to a restored row still work.
+        sync_favourites(&db.pool, category(1, 0), favourite(1, 0, 7)).await;
+        let sort_key: i32 = sqlx::query_scalar("SELECT sort_key FROM favourites")
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+        assert_eq!(sort_key, 7);
+
+        // Deleted on the phone after the restore.
+        sync_favourites(&db.pool, category(1, WEB + 1), favourite(1, WEB + 1, 0)).await;
+        assert_eq!(deleted_at(&db.pool, "favourites").await, WEB + 1);
+        assert_eq!(deleted_at(&db.pool, "categories").await, WEB + 1);
+
+        cleanup(db).await;
+    }
+
+    #[tokio::test]
+    async fn stale_phone_cannot_undo_web_change_to_history() {
+        let Some(db) = setup().await else { return };
+        sync_history(&db.pool, 1, 2, 0).await;
+        change_on_web(&db.pool, "history", WEB).await;
+
+        sync_history(&db.pool, 1, 2, 0).await;
+        assert_eq!(deleted_at(&db.pool, "history").await, WEB);
+
+        // Read again on the phone after the web removal.
+        sync_history(&db.pool, 1, WEB + 1, 0).await;
+        assert_eq!(deleted_at(&db.pool, "history").await, 0);
+
+        cleanup(db).await;
     }
 }

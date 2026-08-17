@@ -55,8 +55,12 @@ impl UserRepository for PostgreSQLUserRepository {
                     *
                 FROM
                     users
-                WHERE 
-                    email = $1;
+                WHERE
+                    lower(email) = lower($1)
+                -- Accounts that differ only by case may exist from older versions.
+                ORDER BY
+                    (email = $1) DESC, id
+                LIMIT 1;
             "#,
             email
         )
@@ -210,6 +214,30 @@ impl UserRepository for PostgreSQLUserRepository {
             data.token.expose_secret(),
             data.expires_at,
             data.user_id,
+        )
+        .execute(&self.pool)
+        .await
+        .map_err(map_sqlx_error)?;
+
+        Ok(())
+    }
+
+    #[instrument(name = "repository::clear_password_reset_token", skip_all, level = Level::DEBUG, err(level = Level::ERROR))]
+    async fn clear_password_reset_token(
+        &self,
+        user_id: i64,
+        hash: &str,
+    ) -> Result<(), DomainError> {
+        sqlx::query!(
+            r#"
+                UPDATE users
+                SET
+                    password_reset_token_hash = NULL,
+                    password_reset_token_expires_at = NULL
+                WHERE id = $1 AND password_reset_token_hash = $2;
+            "#,
+            user_id,
+            hash,
         )
         .execute(&self.pool)
         .await

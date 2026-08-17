@@ -18,11 +18,15 @@ name = "rustatsu-record"
 [dependencies]
 anyhow.workspace = true
 axum = { workspace = true, features = ["http2", "macros"] }
+chrono.workspace = true
+ipnet.workspace = true
 jsonwebtoken.workspace = true
 rustatsu-core = { workspace = true }
+rust-embed.workspace = true
 secrecy = { workspace = true, features = ["serde"] }
 serde = { workspace = true, features = ["derive"] }
 serde-aux.workspace = true
+serde_ignored.workspace = true
 sqlx.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["full", "macros", "rt-multi-thread"] }
@@ -32,6 +36,7 @@ tower-http = { workspace = true, features = [
   "trace",
   "request-id",
   "cors",
+  "normalize-path",
 ] }
 serde_json.workspace = true
 tracing.workspace = true
@@ -46,7 +51,6 @@ tracing-subscriber = { workspace = true, features = [
 validator = { workspace = true, features = ["derive"] }
 
 [dev-dependencies]
-chrono.workspace = true
 dotenvy.workspace = true
 fake = { workspace = true, features = [
   "chrono",

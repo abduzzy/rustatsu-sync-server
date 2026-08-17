@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                UPDATE history\n                SET deleted_at = $3, web_changed_at = $3\n                WHERE user_id = $1 AND manga_id = $2 AND deleted_at = 0;\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7c8bae70feaaa8fcc5e72865a00ab72f82841b2b292a07af9d7d2183d455a108"
+}

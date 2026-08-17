@@ -1,0 +1,107 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT\n                    history.updated_at, history.percent,\n                    mangas.id, mangas.title, mangas.author, mangas.source, mangas.cover_url,\n                    (mangas.nsfw OR mangas.content_rating IS NOT DISTINCT FROM 'ADULT') AS \"nsfw!\"\n                FROM history\n                INNER JOIN mangas ON mangas.id = history.manga_id\n                WHERE history.user_id = $1 AND history.deleted_at = 0\n                ORDER BY history.updated_at DESC, mangas.id;\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "updated_at",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "history",
+            "name": "updated_at"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "percent",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "history",
+            "name": "percent"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "mangas",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "title",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "mangas",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "author",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "mangas",
+            "name": "author"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "source",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "mangas",
+            "name": "source"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "cover_url",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "mangas",
+            "name": "cover_url"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "nsfw!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "fe84564cde342b6e3cdd7a229c15f0a7d1b00d20722d6b0d2c5d2b16228bdad9"
+}

@@ -1,0 +1,33 @@
+{
+  "name": "rustatsu-web",
+  "private": true,
+  "version": "2.0.10",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && vue-tsc --noEmit",
+    "test": "vitest run",
+    "type-check": "vue-tsc --noEmit",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@nuxt/ui": "^4.13.3",
+    "@pinia/colada": "^2.0.4",
+    "@tanstack/vue-virtual": "^3.14.4",
+    "@vueuse/core": "^14.4.0",
+    "pinia": "^4.1.1",
+    "vue": "^3.5.48",
+    "vue-router": "^5.7.7"
+  },
+  "devDependencies": {
+    "@iconify-json/lucide": "^1.2.169",
+    "@types/node": "^26.6.12",
+    "@vitejs/plugin-vue": "^6.1.2",
+    "happy-dom": "^21.0.4",
+    "tailwindcss": "^4.3.3",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2",
+    "vue-tsc": "^3.4.4"
+  }
+}

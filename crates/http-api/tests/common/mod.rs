@@ -3,8 +3,12 @@ pub mod fake;
 use axum::{
     body::Body,
     extract::ConnectInfo,
-    http::{Request, Response},
+    http::{
+        Request, Response, StatusCode,
+        header::{AUTHORIZATION, CONTENT_TYPE},
+    },
 };
+use http_body_util::BodyExt;
 use rustatsu_core::{application::user::model::UserInput, config::Config};
 use rustatsu_http_api::{model::User, routes::init_router, state::AppState};
 use sqlx::{Executor, PgPool, postgres::PgPoolOptions};
@@ -80,7 +84,10 @@ impl TestState {
                 .expect("unable to connect database");
 
             without_db_pool
-                .execute(format!("CREATE DATABASE {};", config.database.database_name).as_str())
+                .execute(sqlx::AssertSqlSafe(format!(
+                    "CREATE DATABASE {};",
+                    config.database.database_name
+                )))
                 .await
                 .expect("failed create database");
 
@@ -132,6 +139,30 @@ impl TestState {
         app.oneshot(request).await.unwrap()
     }
 
+    #[allow(dead_code)]
+    pub async fn post_json(
+        &self,
+        uri: &str,
+        token: Option<&str>,
+        body: &serde_json::Value,
+    ) -> (StatusCode, String) {
+        let mut request = Request::builder()
+            .method("POST")
+            .uri(uri)
+            .header(CONTENT_TYPE, "application/json");
+        if let Some(token) = token {
+            request = request.header(AUTHORIZATION, format!("Bearer {token}"));
+        }
+
+        let response = self
+            .generate_response(request.body(Body::from(body.to_string())).unwrap())
+            .await;
+        let status = response.status();
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+
+        (status, String::from_utf8(bytes.to_vec()).unwrap())
+    }
+
     pub async fn cleanup(&mut self) {
         self.app_state.pool.close().await;
 
@@ -142,13 +173,10 @@ impl TestState {
             .await
             .expect("unable to connect database");
         let _ = without_db_pool
-            .execute(
-                format!(
-                    "DROP DATABASE IF EXISTS {} WITH (FORCE)",
-                    self.app_state.config.database.database_name,
-                )
-                .as_str(),
-            )
+            .execute(sqlx::AssertSqlSafe(format!(
+                "DROP DATABASE IF EXISTS {} WITH (FORCE)",
+                self.app_state.config.database.database_name,
+            )))
             .await
             .expect("Unable drop database");
 

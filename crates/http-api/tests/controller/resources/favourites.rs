@@ -287,3 +287,45 @@ async fn should_be_error_and_rollback_when_update_user_favourites_with_invalid_f
 
     test_state.cleanup().await;
 }
+
+#[tokio::test]
+async fn should_shorten_overlong_text_instead_of_failing_the_sync() {
+    let mut test_state = TestState::new(true).await;
+    let (_, token) = test_state.generate_jwt_with_user().await;
+
+    // Multi-byte text: database columns count characters, not bytes.
+    let long = "漫".repeat(2_000);
+    let payload = serde_json::json!({
+        "categories": [{
+            "category_id": 1, "created_at": 1, "sort_key": 0, "track": true,
+            "show_in_lib": true, "deleted_at": 0, "title": long, "order": long
+        }],
+        "favourites": [{
+            "manga_id": 1, "category_id": 1, "sort_key": 0, "created_at": 1,
+            "deleted_at": 0, "pinned": false,
+            "manga": {
+                "manga_id": 1, "title": long, "alt_title": long, "url": long,
+                "public_url": long, "rating": 1.0, "nsfw": false,
+                "content_rating": long, "cover_url": long, "large_cover_url": long,
+                "state": long, "author": long, "source": long,
+                "tags": [{"tag_id": 1, "title": long, "key": long, "source": long, "pinned": false}]
+            }
+        }],
+        "timestamp": 1
+    });
+
+    let (status, body) = test_state
+        .post_json("/resource/favourites", Some(&token), &payload)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let body: serde_json::Value = serde_json::from_str(&body).unwrap();
+    let length = |value: &serde_json::Value| value.as_str().unwrap().chars().count();
+    assert_eq!(length(&body["categories"][0]["title"]), 255);
+    assert_eq!(
+        length(&body["favourites"][0]["manga"]["tags"][0]["key"]),
+        120
+    );
+
+    test_state.cleanup().await;
+}

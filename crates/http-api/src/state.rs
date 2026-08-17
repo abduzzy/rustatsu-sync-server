@@ -2,8 +2,10 @@ use std::sync::Arc;
 
 use rustatsu_core::{
     application::{
+        backup::port::BackupService,
         favourite::port::FavouriteSyncService,
         history::port::HistorySyncService,
+        library::port::LibraryService,
         manga::port::MangaQueryService,
         user::port::{AuthService, PasswordResetService, UserQueryService},
     },
@@ -23,6 +25,8 @@ pub struct AppState {
     pub user_query_service: Arc<dyn UserQueryService>,
     pub favourite_sync_service: Arc<dyn FavouriteSyncService>,
     pub history_sync_service: Arc<dyn HistorySyncService>,
+    pub library_service: Arc<dyn LibraryService>,
+    pub backup_service: Arc<dyn BackupService>,
 }
 
 pub type SharedAppState = Arc<AppState>;
@@ -40,6 +44,8 @@ impl AppState {
             user_query_service: services.user_query_service.clone(),
             favourite_sync_service: services.favourite_sync_service.clone(),
             history_sync_service: services.history_sync_service.clone(),
+            library_service: services.library_service.clone(),
+            backup_service: services.backup_service.clone(),
         }
     }
 }

@@ -108,7 +108,8 @@ async fn should_throw_error_when_user_is_missing() {
                 .secret
                 .expose_secret()
                 .as_bytes(),
-        ),
+        )
+        .unwrap(),
     )
     .unwrap();
 
@@ -152,7 +153,8 @@ async fn should_throw_error_when_jwt_token_is_expired() {
                 .secret
                 .expose_secret()
                 .as_bytes(),
-        ),
+        )
+        .unwrap(),
     )
     .unwrap();
 

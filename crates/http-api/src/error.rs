@@ -1,5 +1,5 @@
 use axum::{http::StatusCode, response::IntoResponse};
-use rustatsu_core::application::error::ApplicationError;
+use rustatsu_core::{application::error::ApplicationError, domain::error::DomainError};
 use validator::ValidationErrors;
 
 #[derive(thiserror::Error)]
@@ -41,19 +41,17 @@ impl Error {
             Error::Validation(_) => StatusCode::BAD_REQUEST,
             Error::ApplicationError(application_error) => match application_error {
                 ApplicationError::DomainError(domain_error) => match domain_error {
-                    rustatsu_core::domain::error::DomainError::DatabaseError(_)
-                    | rustatsu_core::domain::error::DomainError::PasswordManagerError(_)
-                    | rustatsu_core::domain::error::DomainError::HashTokenError(_)
-                    | rustatsu_core::domain::error::DomainError::Other(_) => {
-                        StatusCode::INTERNAL_SERVER_ERROR
-                    }
-                    rustatsu_core::domain::error::DomainError::PasswordNotMatch
-                    | rustatsu_core::domain::error::DomainError::AuthTokenError(_) => {
+                    DomainError::DatabaseError(_)
+                    | DomainError::PasswordManagerError(_)
+                    | DomainError::HashTokenError(_)
+                    | DomainError::Other(_) => StatusCode::INTERNAL_SERVER_ERROR,
+                    DomainError::PasswordNotMatch | DomainError::AuthTokenError(_) => {
                         StatusCode::UNAUTHORIZED
                     }
                     // A unique-constraint violation (e.g. duplicate email on
                     // registration) surfaces as a typed domain error -> 409.
-                    rustatsu_core::domain::error::DomainError::Conflict(_) => StatusCode::CONFLICT,
+                    DomainError::Conflict(_) => StatusCode::CONFLICT,
+                    DomainError::InvalidBackup(_) => StatusCode::BAD_REQUEST,
                 },
                 ApplicationError::RegisterIsForbidden | ApplicationError::Unauthorized => {
                     StatusCode::UNAUTHORIZED
@@ -67,6 +65,28 @@ impl Error {
             Error::UnexpectedError(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
+
+    /// Text shown to people: the app displays the body of a failed login or
+    /// password reset as is. Never include internal details.
+    fn public_message(&self) -> String {
+        match self {
+            Error::Validation(errors) => errors.to_string(),
+            Error::ResourceNotFound(name) => format!("{name} not found"),
+            Error::ApplicationError(ApplicationError::ResourceNotFound(message))
+            | Error::ApplicationError(ApplicationError::DomainError(
+                DomainError::Conflict(message) | DomainError::InvalidBackup(message),
+            )) => message.clone(),
+            // The same text for both, so it doesn't reveal which emails exist.
+            Error::ApplicationError(
+                ApplicationError::RegisterIsForbidden
+                | ApplicationError::DomainError(DomainError::PasswordNotMatch),
+            ) => "Wrong email or password".to_string(),
+            _ if self.status_code() == StatusCode::UNAUTHORIZED => {
+                "Please sign in again".to_string()
+            }
+            _ => "Something went wrong on the server".to_string(),
+        }
+    }
 }
 
 impl IntoResponse for Error {
@@ -78,52 +98,7 @@ impl IntoResponse for Error {
             _ => tracing::error!("error: {:?}", self),
         }
 
-        match self {
-            Error::Validation(validation_error) => {
-                (StatusCode::BAD_REQUEST, validation_error.to_string()).into_response()
-            }
-            Error::ApplicationError(application_error) => match application_error {
-                ApplicationError::DomainError(domain_error) => match domain_error {
-                    rustatsu_core::domain::error::DomainError::DatabaseError(_) => {
-                        StatusCode::INTERNAL_SERVER_ERROR.into_response()
-                    }
-                    rustatsu_core::domain::error::DomainError::PasswordManagerError(_) => {
-                        StatusCode::INTERNAL_SERVER_ERROR.into_response()
-                    }
-                    rustatsu_core::domain::error::DomainError::PasswordNotMatch => {
-                        StatusCode::UNAUTHORIZED.into_response()
-                    }
-                    rustatsu_core::domain::error::DomainError::HashTokenError(_) => {
-                        StatusCode::INTERNAL_SERVER_ERROR.into_response()
-                    }
-                    rustatsu_core::domain::error::DomainError::Other(_) => {
-                        StatusCode::INTERNAL_SERVER_ERROR.into_response()
-                    }
-                    // Client-provided tokens that fail to decode are an auth
-                    // failure, not a server error.
-                    rustatsu_core::domain::error::DomainError::AuthTokenError(_) => {
-                        StatusCode::UNAUTHORIZED.into_response()
-                    }
-                    // A unique-constraint violation (e.g. duplicate email on
-                    // registration) surfaces as a typed domain error -> 409.
-                    rustatsu_core::domain::error::DomainError::Conflict(message) => {
-                        (StatusCode::CONFLICT, message).into_response()
-                    }
-                },
-                ApplicationError::RegisterIsForbidden => StatusCode::UNAUTHORIZED.into_response(),
-                ApplicationError::ResourceNotFound(message) => {
-                    (StatusCode::NOT_FOUND, message).into_response()
-                }
-                ApplicationError::Unauthorized => StatusCode::UNAUTHORIZED.into_response(),
-            },
-            Error::ResourceNotFound(message) => {
-                (StatusCode::NOT_FOUND, format!("{} not found", message)).into_response()
-            }
-            Error::Unauthorized => StatusCode::UNAUTHORIZED.into_response(),
-            // An invalid/expired JWT is a client-auth failure -> 401.
-            Error::JwtError(_) => StatusCode::UNAUTHORIZED.into_response(),
-            Error::UnexpectedError(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
-        }
+        (self.status_code(), self.public_message()).into_response()
     }
 }
 

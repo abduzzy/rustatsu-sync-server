@@ -1,0 +1,112 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT \n                    *\n                FROM\n                    users\n                WHERE\n                    lower(email) = lower($1)\n                -- Accounts that differ only by case may exist from older versions.\n                ORDER BY\n                    (email = $1) DESC, id\n                LIMIT 1;\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "email",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "email"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "password",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "password"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "nickname",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "nickname"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "favourites_sync_timestamp",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "favourites_sync_timestamp"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "history_sync_timestamp",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "history_sync_timestamp"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "password_reset_token_hash",
+        "type_info": "Bpchar",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "password_reset_token_hash"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "password_reset_token_expires_at",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "password_reset_token_expires_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "a669d4221809fdd3ec9a768754af9d34138b2e5f453c09c8246e4950c60180d0"
+}

@@ -8,8 +8,15 @@ use rustatsu_core::application::{
     manga_tag::model::MangaTagLinkDto,
     tag::model::TagDto,
 };
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use tracing::{Level, instrument};
+
+/// The app sends a 32-bit number, but the column is smaller. An absurd page must
+/// not make every sync of that reader fail.
+fn deserialize_page<'de, D: Deserializer<'de>>(deserializer: D) -> Result<i16, D::Error> {
+    let page = i32::deserialize(deserializer)?;
+    Ok(page.clamp(i16::MIN.into(), i16::MAX.into()) as i16)
+}
 
 #[derive(Clone, Deserialize, Serialize)]
 pub struct TagRequest {
@@ -178,6 +185,7 @@ pub struct HistoryRequest {
     pub created_at: i64,
     pub updated_at: i64,
     pub chapter_id: i64,
+    #[serde(deserialize_with = "deserialize_page")]
     pub page: i16,
     pub scroll: f32,
     pub percent: f32,

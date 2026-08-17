@@ -8,7 +8,7 @@ use crate::domain::{
 };
 use chrono::{Duration, Utc};
 use secrecy::SecretString;
-use tracing::{Level, info, instrument};
+use tracing::{Level, error, info, instrument};
 
 pub struct RequestResetPasswordUseCase {
     pub user_repository: Arc<dyn UserRepository>,
@@ -50,7 +50,7 @@ impl RequestResetPasswordUseCase {
             self.user_repository
                 .update_password_reset_token(UserPasswordReset {
                     user_id: user.id,
-                    token: SecretString::from(hashed_token),
+                    token: SecretString::from(hashed_token.clone()),
                     expires_at: expires_at.timestamp(),
                 })
                 .await?;
@@ -60,8 +60,26 @@ impl RequestResetPasswordUseCase {
             }
             .to_mail_envelope(user.email);
 
-            // TODO: use queue / worker
-            self.mailer.send(mail).await?;
+            // Sent in the background so that neither a mail failure nor the time
+            // it takes reveals whether the account exists.
+            let mailer = self.mailer.clone();
+            let user_repository = self.user_repository.clone();
+            let user_id = user.id;
+            tokio::spawn(async move {
+                let Err(error) = mailer.send(mail).await else {
+                    return;
+                };
+                error!("failed to send forgot-password mail: {error:?}");
+
+                // Drop the undelivered token, or retries would send nothing
+                // until it expires.
+                if let Err(error) = user_repository
+                    .clear_password_reset_token(user_id, &hashed_token)
+                    .await
+                {
+                    error!("failed to clear undelivered reset token: {error:?}");
+                }
+            });
 
             return Ok(Some(token));
         }

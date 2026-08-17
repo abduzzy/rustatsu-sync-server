@@ -1,9 +1,14 @@
+mod api_v1;
+mod app_contract;
 mod auth;
 mod cors;
 mod deep_link;
+mod email_case;
 mod forgot_password;
+mod health;
 mod home;
 mod manga;
 mod me;
 mod reset_password;
 mod resources;
+mod webui;

@@ -1,9 +1,6 @@
 use crate::domain::{error::DomainError, security::port::PasswordManager};
 use anyhow::anyhow;
-use argon2::{
-    Algorithm, Argon2, Params, PasswordHash, PasswordHasher, PasswordVerifier, Version,
-    password_hash::{SaltString, rand_core::OsRng},
-};
+use argon2::{Algorithm, Argon2, Params, PasswordHash, PasswordHasher, PasswordVerifier, Version};
 use tracing::{Level, instrument};
 
 pub struct ArgonPasswordManager {}
@@ -12,14 +9,13 @@ impl PasswordManager for ArgonPasswordManager {
     #[instrument(name = "security::hash_password", skip_all, fields(use = "argon2id"), level = Level::DEBUG, err(level = Level::ERROR))]
     fn hash_password(&self, password: &str) -> Result<String, DomainError> {
         // OWASP recommendation for Argon2id is 64 MiB (65536 KiB) memory, t = 3, p = 4.
-        let salt = SaltString::generate(&mut OsRng);
         let password_hash = Argon2::new(
             Algorithm::Argon2id,
             Version::V0x13,
             Params::new(65_536, 3, 4, None)
                 .map_err(|e| DomainError::PasswordManagerError(anyhow!(e)))?,
         )
-        .hash_password(password.as_bytes(), &salt)
+        .hash_password(password.as_bytes())
         .map_err(|e| DomainError::PasswordManagerError(anyhow!(e)))?
         .to_string();
 

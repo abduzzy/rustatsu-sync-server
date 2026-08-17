@@ -1,9 +1,17 @@
 use std::sync::Arc;
 
-use axum::{Extension, Json, extract::State, http::StatusCode, response::IntoResponse};
+use axum::{
+    Extension, Json,
+    extract::State,
+    http::{HeaderMap, StatusCode},
+    response::IntoResponse,
+};
 
 use crate::{
-    dto::{request::UserFavouriteRequest, response::UserFavouriteResponse},
+    dto::{
+        request::UserFavouriteRequest, response::UserFavouriteResponse,
+        unknown_fields::WithUnknownFields,
+    },
     error::Error,
     model::User,
     state::SharedAppState,
@@ -23,8 +31,10 @@ pub async fn index(
 pub async fn store(
     Extension(user): Extension<Arc<User>>,
     State(app_state): State<SharedAppState>,
-    Json(user_favourite): Json<UserFavouriteRequest>,
+    headers: HeaderMap,
+    Json(upload): Json<WithUnknownFields<UserFavouriteRequest>>,
 ) -> Result<impl IntoResponse, Error> {
+    let user_favourite = upload.report(&headers);
     let request = user_favourite.clone();
     app_state
         .favourite_sync_service

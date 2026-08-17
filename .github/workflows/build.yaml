@@ -12,6 +12,10 @@ jobs:
     name: Test
     runs-on: ubuntu-latest
     env:
+      # Used by the database tests in crates/core. SQLX_OFFLINE stops the build
+      # from checking queries against this empty database.
+      DATABASE_URL: postgres://postgres:password@127.0.0.1:5432/postgres
+      SQLX_OFFLINE: true
       DATABASE__HOST: "127.0.0.1"
       DATABASE__PORT: 5432
       DATABASE__USERNAME: postgres

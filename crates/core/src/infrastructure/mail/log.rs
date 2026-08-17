@@ -39,7 +39,8 @@ mod tests {
             .send(MailEnvelope {
                 to: "test@email.com".to_string(),
                 subject: "subject".to_string(),
-                body: "body".to_string(),
+                text_body: "body".to_string(),
+                html_body: "<p>body</p>".to_string(),
             })
             .await;
 

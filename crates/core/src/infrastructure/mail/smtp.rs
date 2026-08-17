@@ -3,12 +3,14 @@ use crate::domain::notification::port::Mailer;
 use anyhow::{Context, Result};
 use lettre::{
     AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor,
-    message::header::ContentType,
+    message::MultiPart,
     transport::smtp::authentication::Credentials,
     transport::smtp::client::{Tls, TlsParameters},
 };
 use std::time::Duration;
 use tracing::debug;
+
+const SMTPS_PORT: u16 = 465;
 
 pub struct SmtpMailer {
     transport: AsyncSmtpTransport<Tokio1Executor>,
@@ -24,26 +26,29 @@ impl SmtpMailer {
         from: String,
         use_tls: bool,
     ) -> Result<Self> {
-        let creds = Credentials::new(username, password);
+        let mut builder = if use_tls {
+            let tls_params = TlsParameters::new_rustls(host.clone())
+                .context("failed to create TLS parameters")?;
 
-        let tls_params =
-            TlsParameters::new_rustls(host.clone()).context("failed to create TLS parameters")?;
-
-        let transport = if use_tls {
-            AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(&host)
-                .with_context(|| format!("invalid SMTP host: {host}"))?
-                .port(port)
-                .credentials(creds)
-                .tls(Tls::Required(tls_params))
-                .timeout(Some(Duration::from_secs(30)))
-                .build()
+            // Port 465 is encrypted from the first byte; others upgrade.
+            let tls = if port == SMTPS_PORT {
+                Tls::Wrapper(tls_params)
+            } else {
+                Tls::Required(tls_params)
+            };
+            AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&host).tls(tls)
         } else {
             AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&host)
-                .port(port)
-                .credentials(creds)
-                .timeout(Some(Duration::from_secs(30)))
-                .build()
         };
+
+        if !username.is_empty() {
+            builder = builder.credentials(Credentials::new(username, password));
+        }
+
+        let transport = builder
+            .port(port)
+            .timeout(Some(Duration::from_secs(30)))
+            .build();
 
         Ok(Self { transport, from })
     }
@@ -56,8 +61,10 @@ impl Mailer for SmtpMailer {
             .from(self.from.parse().context("invalid from address")?)
             .to(envelope.to.parse().context("invalid to address")?)
             .subject(envelope.subject)
-            .header(ContentType::TEXT_PLAIN)
-            .body(envelope.body)
+            .multipart(MultiPart::alternative_plain_html(
+                envelope.text_body,
+                envelope.html_body,
+            ))
             .context("failed to build email")?;
 
         debug!("Sending email to {}", envelope.to);

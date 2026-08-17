@@ -48,7 +48,8 @@ impl AuthToken for JwtAuthToken {
         encode(
             &Header::default(),
             &claim,
-            &EncodingKey::from_secret(self.secret.as_bytes()),
+            &EncodingKey::from_secret(self.secret.as_bytes())
+                .map_err(|e| DomainError::AuthTokenError(e.into()))?,
         )
         .map_err(|e| DomainError::AuthTokenError(e.into()))
     }
@@ -64,7 +65,8 @@ impl AuthToken for JwtAuthToken {
 
         let claim = decode::<JwtClaim>(
             token,
-            &DecodingKey::from_secret(self.secret.as_ref()),
+            &DecodingKey::from_secret(self.secret.as_bytes())
+                .map_err(|e| DomainError::AuthTokenError(e.into()))?,
             &validation,
         )
         .map_err(|e| DomainError::AuthTokenError(e.into()))?;
@@ -131,7 +133,7 @@ mod tests {
         let token_without_claims = jsonwebtoken::encode(
             &jsonwebtoken::Header::default(),
             &serde_json::json!({ "user_id": 10i64 }),
-            &jsonwebtoken::EncodingKey::from_secret("this is secret".as_bytes()),
+            &jsonwebtoken::EncodingKey::from_secret("this is secret".as_bytes()).unwrap(),
         )
         .unwrap();
 

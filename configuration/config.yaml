@@ -11,6 +11,7 @@ application:
   run_migration: true
   hmac_secret: ""
   base_url: "http://127.0.0.1:8000"
+  trusted_proxies: []
 jwt:
   secret: ""
   iss: rustatsu

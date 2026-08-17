@@ -1,6 +1,6 @@
 services:
   rustatsu:
-    image: abduzy/rustatsu-sync:latest
+    image: abduzzy/rustatsu-sync:latest
     ports:
       - "8000:8000"
     environment:
@@ -13,15 +13,17 @@ services:
       - APPLICATION__HOST=0.0.0.0
       - APPLICATION__BASE_URL=http://127.0.0.1:8000
       # - APPLICATION__ALLOW_REGISTRATION=true
-      # - APPLICATION__RUN_MIGRATION=TRUE
+      # - APPLICATION__RUN_MIGRATION=true
       #
-      # HMAC secret is required (empty in config.yaml). Generate using:
-      # `openssl rand -base64 32`
-      # - APPLICATION__HMAC_SECRET=
+      # Required. Put both in a `.env` file next to this one, generated with
+      # `openssl rand -base64 32`. Keep them the same between restarts.
+      - APPLICATION__HMAC_SECRET=${APPLICATION__HMAC_SECRET:?set it in .env}
+      - JWT__SECRET=${JWT__SECRET:?set it in .env}
+      # - JWT__ISS=rustatsu
+      # - JWT__AUD=rustatsu
       #
-      # - JWT__SECRET=my-secret-key
-      # - JWT_ISS=rustatsu
-      # - JWT_AUD=rustatsu
+      # Behind a reverse proxy, set its address so rate limits work per person.
+      # - APPLICATION__TRUSTED_PROXIES=172.16.0.0/12
       - RUST_LOG=warn
     restart: always
     depends_on:

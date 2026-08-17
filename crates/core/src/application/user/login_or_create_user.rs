@@ -46,7 +46,8 @@ impl LoginOrCreateUserUseCase {
 
             self.user_repository
                 .create(UserCreate {
-                    email: data.email,
+                    // The unique constraint compares case, so store one form.
+                    email: data.email.to_ascii_lowercase(),
                     password: SecretString::from(hashed_password),
                     nickname: data.nickname,
                 })
