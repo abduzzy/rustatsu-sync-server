@@ -132,11 +132,11 @@ const createdAt = computed(() =>
 </script>
 
 <template>
-  <UContainer class="max-w-3xl space-y-6 py-6">
-    <h1 class="text-2xl font-bold">Backup</h1>
+  <UContainer class="grid items-start gap-6 py-6 sm:py-8 lg:grid-cols-2">
+    <h1 class="text-2xl lg:col-span-2 font-semibold tracking-tight text-highlighted">Backup</h1>
 
     <UCard>
-      <h2 class="text-lg font-semibold">Export</h2>
+      <h2 class="font-semibold text-highlighted">Export</h2>
       <p class="mb-4 mt-1 text-sm text-muted">
         Download your history, categories and favourites as a file the Kotatsu
         app can restore.
@@ -147,11 +147,11 @@ const createdAt = computed(() =>
         :loading="exporting"
         @click="onExport"
       />
-      <UAlert v-if="exportError" class="mt-4" color="error" :title="exportError" />
+      <UAlert v-if="exportError" class="mt-4" color="error" variant="soft" :title="exportError" />
     </UCard>
 
     <UCard>
-      <h2 class="text-lg font-semibold">Import</h2>
+      <h2 class="font-semibold text-highlighted">Import</h2>
       <p class="mb-4 mt-1 text-sm text-muted">
         Add a backup made by the app or by this page (.bk.zip) to your library.
         Nothing is deleted, but items you removed earlier come back if they are
@@ -170,6 +170,7 @@ const createdAt = computed(() =>
         v-if="step === 'choose' || step === 'checking'"
         icon="i-lucide-upload"
         label="Choose backup"
+        color="neutral"
         variant="outline"
         :loading="step === 'checking'"
         @click="input?.click()"
@@ -179,6 +180,7 @@ const createdAt = computed(() =>
         <UAlert
           v-if="step === 'done'"
           color="success"
+          variant="soft"
           icon="i-lucide-check"
           title="Backup imported"
           description="Your phones get these changes at their next sync."
@@ -189,14 +191,14 @@ const createdAt = computed(() =>
         </p>
 
         <div class="overflow-x-auto">
-          <table class="w-full text-sm">
+          <table class="w-full text-xs sm:text-sm">
             <thead>
               <tr class="border-b border-default text-right">
                 <th class="py-2 text-left"><span class="sr-only">Section</span></th>
-                <th class="px-2 py-2 font-medium">New</th>
-                <th class="px-2 py-2 font-medium">Updated</th>
-                <th class="px-2 py-2 font-medium">Restored</th>
-                <th class="px-2 py-2 font-medium">Unchanged</th>
+                <th class="px-1 py-2 sm:px-2 font-medium">New</th>
+                <th class="px-1 py-2 sm:px-2 font-medium">Updated</th>
+                <th class="px-1 py-2 sm:px-2 font-medium">Restored</th>
+                <th class="px-1 py-2 sm:px-2 font-medium">Unchanged</th>
               </tr>
             </thead>
             <tbody>
@@ -206,10 +208,10 @@ const createdAt = computed(() =>
                 class="border-b border-default text-right tabular-nums"
               >
                 <th class="py-2 text-left font-medium">{{ row.name }}</th>
-                <td class="px-2 py-2">{{ row.added.toLocaleString() }}</td>
-                <td class="px-2 py-2">{{ row.updated.toLocaleString() }}</td>
-                <td class="px-2 py-2">{{ row.restored.toLocaleString() }}</td>
-                <td class="px-2 py-2">{{ row.unchanged.toLocaleString() }}</td>
+                <td class="px-1 py-2 sm:px-2">{{ row.added.toLocaleString() }}</td>
+                <td class="px-1 py-2 sm:px-2">{{ row.updated.toLocaleString() }}</td>
+                <td class="px-1 py-2 sm:px-2">{{ row.restored.toLocaleString() }}</td>
+                <td class="px-1 py-2 sm:px-2">{{ row.unchanged.toLocaleString() }}</td>
               </tr>
             </tbody>
           </table>
@@ -243,7 +245,7 @@ const createdAt = computed(() =>
         </div>
       </div>
 
-      <UAlert v-if="importError" class="mt-4" color="error" :title="importError" />
+      <UAlert v-if="importError" class="mt-4" color="error" variant="soft" :title="importError" />
     </UCard>
   </UContainer>
 </template>

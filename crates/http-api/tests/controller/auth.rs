@@ -1,4 +1,4 @@
-use std::net::SocketAddr;
+use std::{net::SocketAddr, time::Duration};
 
 use axum::{
     body::Body,
@@ -234,6 +234,15 @@ async fn should_be_conflict_when_two_registrations_race_on_the_same_email() {
     }))
     .unwrap();
 
+    // Hold back every insert, so that both requests find no account first.
+    // Otherwise a slow computer may run them one after the other, and the
+    // second is then an ordinary login.
+    let mut hold = test_state.app_state.pool.begin().await.unwrap();
+    sqlx::query("LOCK TABLE users IN EXCLUSIVE MODE")
+        .execute(&mut *hold)
+        .await
+        .unwrap();
+
     let app_state_1 = test_state.app_state.clone();
     let app_state_2 = test_state.app_state.clone();
 
@@ -270,6 +279,25 @@ async fn should_be_conflict_when_two_registrations_race_on_the_same_email() {
             app.oneshot(request).await.unwrap()
         }
     });
+
+    let both_are_waiting = async {
+        loop {
+            let waiting: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM pg_locks WHERE NOT granted AND relation = 'users'::regclass",
+            )
+            .fetch_one(&test_state.app_state.pool)
+            .await
+            .unwrap();
+            if waiting == 2 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(30), both_are_waiting)
+        .await
+        .expect("both registrations must reach the insert");
+    hold.commit().await.unwrap();
 
     let (response_1, response_2) = (task_1.await.unwrap(), task_2.await.unwrap());
 

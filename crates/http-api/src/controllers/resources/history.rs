@@ -8,6 +8,7 @@ use axum::{
 };
 
 use crate::{
+    dto::body::JsonBody,
     dto::{
         request::UserHistoryRequest, response::UserHistoryResponse,
         unknown_fields::WithUnknownFields,
@@ -32,7 +33,7 @@ pub async fn store(
     Extension(user): Extension<Arc<User>>,
     State(app_state): State<SharedAppState>,
     headers: HeaderMap,
-    Json(upload): Json<WithUnknownFields<UserHistoryRequest>>,
+    JsonBody(upload): JsonBody<WithUnknownFields<UserHistoryRequest>>,
 ) -> Result<impl IntoResponse, Error> {
     let user_history = upload.report(&headers);
     let request = user_history.clone();
@@ -44,9 +45,11 @@ pub async fn store(
     let history_resource = app_state.history_sync_service.get(user.id).await?;
     let response: UserHistoryResponse = history_resource.into();
 
-    if response.content_equals(&request) {
+    let differences = response.differences(&request);
+    if differences.is_empty() {
         return Ok(StatusCode::NO_CONTENT.into_response());
     }
+    tracing::info!("sending the full data back, differences: {differences}");
 
     Ok(Json(response).into_response())
 }

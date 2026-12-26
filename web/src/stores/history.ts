@@ -1,28 +1,26 @@
-import { computed } from 'vue'
+import { toValue, type MaybeRefOrGetter } from 'vue'
 import { useQuery, useQueryCache } from '@pinia/colada'
 import { fetchHistory, removeHistory } from '../api/library'
-import type { HistoryEntry } from '../types'
-import { LIBRARY_FRESH_MS, LIBRARY_KEY, updateLoaded } from './cache'
+import type { HistoryEntry, HistoryPage } from '../types'
+import { LIBRARY_FRESH_MS, LIBRARY_KEY, reloadLibrary } from './cache'
 import { removeOnce } from './removeOnce'
+import { showNsfw } from './settings'
 
-const HISTORY_KEY = [...LIBRARY_KEY, 'history']
-
-export function useHistoryStore() {
+export function useHistory(options: MaybeRefOrGetter<{ page: number; search: string }>) {
   const cache = useQueryCache()
-  const { data, error, isPending } = useQuery({
-    key: HISTORY_KEY,
-    query: ({ signal }) => fetchHistory(signal),
+  const all = () => ({ ...toValue(options), showNsfw: showNsfw.value })
+  const query = useQuery({
+    key: () => [...LIBRARY_KEY, 'history', all()],
+    query: ({ signal }) => fetchHistory(all(), signal),
     staleTime: LIBRARY_FRESH_MS,
+    // Keep the current page on screen until the next one is here.
+    placeholderData: (previous: HistoryPage | undefined) => previous,
   })
-
-  const entries = computed(() => data.value ?? [])
 
   async function remove(entry: HistoryEntry): Promise<void> {
     await removeOnce(() => removeHistory(entry.manga.id))
-    updateLoaded<HistoryEntry[]>(cache, HISTORY_KEY, (loaded) =>
-      loaded.filter((item) => item.manga.id !== entry.manga.id),
-    )
+    await reloadLibrary(cache)
   }
 
-  return { entries, error, isPending, remove }
+  return { ...query, remove }
 }

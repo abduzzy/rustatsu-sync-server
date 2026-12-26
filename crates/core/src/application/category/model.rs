@@ -1,4 +1,4 @@
-use crate::application::text::truncate_field;
+use crate::application::text::{limit, truncate_field};
 use crate::domain::category::model::Category;
 
 pub struct CategoryDto {
@@ -18,8 +18,8 @@ impl CategoryDto {
             id: self.id,
             created_at: self.created_at,
             sort_key: self.sort_key,
-            title: truncate_field("category title", self.title, 255),
-            order: truncate_field("category order", self.order, 16),
+            title: truncate_field("category title", self.title, limit::CATEGORY_TITLE),
+            order: truncate_field("category order", self.order, limit::CATEGORY_ORDER),
             deleted_at: self.deleted_at,
             track: self.track,
             show_in_lib: self.show_in_lib,

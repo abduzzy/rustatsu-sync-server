@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use crate::dto::differences::{Differences, is_stored_option};
 use crate::dto::request::{
     CategoryRequest, FavouriteRequest, HistoryRequest, MangaRequest, TagRequest,
     UserFavouriteRequest, UserHistoryRequest,
@@ -10,6 +11,7 @@ use rustatsu_core::application::{
     history::model::HistoryResourceOutput,
     manga::model::{ListMangaResourceOutput, MangaResourceOutput},
     tag::model::TagDto,
+    text::{is_stored_form, limit},
 };
 use serde::{Deserialize, Serialize};
 use tracing::{Level, instrument};
@@ -36,12 +38,20 @@ impl From<TagDto> for TagResponse {
 }
 
 impl TagResponse {
-    fn content_equals(&self, other: &TagRequest) -> bool {
-        self.tag_id == other.tag_id
-            && self.title == other.title
-            && self.key == other.key
-            && self.source == other.source
-            && self.pinned == other.pinned.unwrap_or(false)
+    fn compare(&self, sent: &TagRequest, found: &mut Differences) {
+        found.check(
+            "tag.title",
+            is_stored_form(&self.title, &sent.title, limit::TAG_TITLE),
+        );
+        found.check(
+            "tag.key",
+            is_stored_form(&self.key, &sent.key, limit::TAG_KEY),
+        );
+        found.check(
+            "tag.source",
+            is_stored_form(&self.source, &sent.source, limit::TAG_SOURCE),
+        );
+        found.check("tag.pinned", self.pinned == sent.pinned.unwrap_or(false));
     }
 }
 
@@ -93,39 +103,74 @@ impl From<MangaResourceOutput> for MangaResponse {
 }
 
 impl MangaResponse {
-    fn content_equals(&self, other: &MangaRequest) -> bool {
-        let other_nsfw = other.nsfw.unwrap_or(false);
-        let other_content_rating = other
+    fn compare(&self, sent: &MangaRequest, found: &mut Differences) {
+        let sent_nsfw = sent.nsfw.unwrap_or(false);
+        let sent_content_rating = sent
             .content_rating
-            .clone()
-            .or_else(|| other_nsfw.then_some("ADULT".to_string()));
-        let derived_nsfw = other_nsfw || other_content_rating.as_deref() == Some("ADULT");
+            .as_deref()
+            .or_else(|| sent_nsfw.then_some("ADULT"));
+        let text = |stored: &str, sent: &str| is_stored_form(stored, sent, limit::MANGA_TEXT);
 
-        self.manga_id == other.manga_id
-            && self.title == other.title
-            && self.alt_title == other.alt_title
-            && self.url == other.url
-            && self.public_url == other.public_url
-            && self.rating == other.rating
-            && self.nsfw == derived_nsfw
-            && self.content_rating == other_content_rating
-            && self.cover_url == other.cover_url
-            && self.large_cover_url == other.large_cover_url
-            && self.state == other.state
-            && self.author == other.author
-            && self.source == other.source
-            && {
-                let mut self_tags: Vec<&TagResponse> =
-                    self.tags.iter().map(|t| t.as_ref()).collect();
-                let mut other_tags: Vec<&TagRequest> = other.tags.iter().collect();
-                self_tags.sort_by_key(|t| t.tag_id);
-                other_tags.sort_by_key(|t| t.tag_id);
-                self_tags.len() == other_tags.len()
-                    && self_tags
-                        .iter()
-                        .zip(other_tags.iter())
-                        .all(|(a, b)| a.content_equals(b))
+        found.check("manga.title", text(&self.title, &sent.title));
+        found.check(
+            "manga.alt_title",
+            is_stored_option(
+                &self.alt_title,
+                sent.alt_title.as_deref(),
+                limit::MANGA_TEXT,
+            ),
+        );
+        found.check("manga.url", text(&self.url, &sent.url));
+        found.check("manga.public_url", text(&self.public_url, &sent.public_url));
+        found.check("manga.rating", self.rating == sent.rating);
+        found.check(
+            "manga.nsfw",
+            self.nsfw == (sent_nsfw || sent_content_rating == Some("ADULT")),
+        );
+        found.check(
+            "manga.content_rating",
+            is_stored_option(
+                &self.content_rating,
+                sent_content_rating,
+                limit::MANGA_CONTENT_RATING,
+            ),
+        );
+        found.check("manga.cover_url", text(&self.cover_url, &sent.cover_url));
+        found.check(
+            "manga.large_cover_url",
+            is_stored_option(
+                &self.large_cover_url,
+                sent.large_cover_url.as_deref(),
+                limit::MANGA_TEXT,
+            ),
+        );
+        found.check(
+            "manga.state",
+            is_stored_option(&self.state, sent.state.as_deref(), limit::MANGA_STATE),
+        );
+        found.check(
+            "manga.author",
+            is_stored_option(&self.author, sent.author.as_deref(), limit::MANGA_AUTHOR),
+        );
+        found.check(
+            "manga.source",
+            is_stored_form(&self.source, &sent.source, limit::MANGA_SOURCE),
+        );
+
+        let mut stored_tags: Vec<&TagResponse> = self.tags.iter().map(|t| t.as_ref()).collect();
+        let mut sent_tags: Vec<&TagRequest> = sent.tags.iter().collect();
+        stored_tags.sort_by_key(|t| t.tag_id);
+        sent_tags.sort_by_key(|t| t.tag_id);
+        let same_tags = stored_tags
+            .iter()
+            .map(|t| t.tag_id)
+            .eq(sent_tags.iter().map(|t| t.tag_id));
+        found.check("manga.tags", same_tags);
+        if same_tags {
+            for (stored, sent) in stored_tags.iter().zip(sent_tags) {
+                stored.compare(sent, found);
             }
+        }
     }
 }
 
@@ -141,14 +186,12 @@ pub struct FavouriteResponse {
 }
 
 impl FavouriteResponse {
-    pub(crate) fn content_equals(&self, other: &FavouriteRequest) -> bool {
-        self.manga_id == other.manga_id
-            && self.manga.content_equals(&other.manga)
-            && self.category_id == other.category_id
-            && self.sort_key == other.sort_key
-            && self.created_at == other.created_at
-            && self.deleted_at == other.deleted_at
-            && self.pinned == other.pinned.unwrap_or(false)
+    fn compare(&self, sent: &FavouriteRequest, found: &mut Differences) {
+        self.manga.compare(&sent.manga, found);
+        found.check("sort_key", self.sort_key == sent.sort_key);
+        found.check("created_at", self.created_at == sent.created_at);
+        found.check("deleted_at", self.deleted_at == sent.deleted_at);
+        found.check("pinned", self.pinned == sent.pinned.unwrap_or(false));
     }
 }
 
@@ -165,15 +208,20 @@ pub struct CategoryResponse {
 }
 
 impl CategoryResponse {
-    pub(crate) fn content_equals(&self, other: &CategoryRequest) -> bool {
-        self.category_id == other.category_id
-            && self.created_at == other.created_at
-            && self.sort_key == other.sort_key
-            && self.track == other.track
-            && self.show_in_lib == other.show_in_lib
-            && self.deleted_at == other.deleted_at
-            && self.title == other.title
-            && self.order == other.order
+    fn compare(&self, sent: &CategoryRequest, found: &mut Differences) {
+        found.check("category.created_at", self.created_at == sent.created_at);
+        found.check("category.sort_key", self.sort_key == sent.sort_key);
+        found.check("category.track", self.track == sent.track);
+        found.check("category.show_in_lib", self.show_in_lib == sent.show_in_lib);
+        found.check("category.deleted_at", self.deleted_at == sent.deleted_at);
+        found.check(
+            "category.title",
+            is_stored_form(&self.title, &sent.title, limit::CATEGORY_TITLE),
+        );
+        found.check(
+            "category.order",
+            is_stored_form(&self.order, &sent.order, limit::CATEGORY_ORDER),
+        );
     }
 }
 
@@ -185,27 +233,22 @@ pub struct UserFavouriteResponse {
 }
 
 impl UserFavouriteResponse {
-    pub(crate) fn content_equals(&self, other: &UserFavouriteRequest) -> bool {
-        let mut self_cats = self.categories.clone();
-        let mut other_cats = other.categories.clone();
-        self_cats.sort_by_key(|c| c.category_id);
-        other_cats.sort_by_key(|c| c.category_id);
-
-        let mut self_favs = self.favourites.clone();
-        let mut other_favs = other.favourites.clone();
-        self_favs.sort_by_key(|f| (f.manga_id, f.category_id));
-        other_favs.sort_by_key(|f| (f.manga_id, f.category_id));
-
-        self_cats.len() == other_cats.len()
-            && self_cats
-                .iter()
-                .zip(other_cats.iter())
-                .all(|(a, b)| a.content_equals(b))
-            && self_favs.len() == other_favs.len()
-            && self_favs
-                .iter()
-                .zip(other_favs.iter())
-                .all(|(a, b)| a.content_equals(b))
+    /// What the phone doesn't have yet. Empty means the upload matched.
+    pub(crate) fn differences(&self, sent: &UserFavouriteRequest) -> Differences {
+        let mut found = Differences::default();
+        found.compare_lists(
+            "categories",
+            (&self.categories, |c| c.category_id),
+            (&sent.categories, |c| c.category_id),
+            CategoryResponse::compare,
+        );
+        found.compare_lists(
+            "favourites",
+            (&self.favourites, |f| (f.manga_id, f.category_id)),
+            (&sent.favourites, |f| (f.manga_id, f.category_id)),
+            FavouriteResponse::compare,
+        );
+        found
     }
 }
 
@@ -309,17 +352,16 @@ pub struct HistoryResponse {
 }
 
 impl HistoryResponse {
-    pub(crate) fn content_equals(&self, other: &HistoryRequest) -> bool {
-        self.manga_id == other.manga_id
-            && self.manga.content_equals(&other.manga)
-            && self.created_at == other.created_at
-            && self.updated_at == other.updated_at
-            && self.chapter_id == other.chapter_id
-            && self.page == other.page
-            && self.scroll == other.scroll
-            && self.percent == other.percent
-            && self.chapters == other.chapters
-            && self.deleted_at == other.deleted_at
+    fn compare(&self, sent: &HistoryRequest, found: &mut Differences) {
+        self.manga.compare(&sent.manga, found);
+        found.check("created_at", self.created_at == sent.created_at);
+        found.check("updated_at", self.updated_at == sent.updated_at);
+        found.check("chapter_id", self.chapter_id == sent.chapter_id);
+        found.check("page", self.page == sent.page);
+        found.check("scroll", self.scroll == sent.scroll);
+        found.check("percent", self.percent == sent.percent);
+        found.check("chapters", self.chapters == sent.chapters);
+        found.check("deleted_at", self.deleted_at == sent.deleted_at);
     }
 }
 
@@ -330,17 +372,16 @@ pub struct UserHistoryResponse {
 }
 
 impl UserHistoryResponse {
-    pub(crate) fn content_equals(&self, other: &UserHistoryRequest) -> bool {
-        let mut self_hist = self.history.clone();
-        let mut other_hist = other.history.clone();
-        self_hist.sort_by_key(|h| h.manga_id);
-        other_hist.sort_by_key(|h| h.manga_id);
-
-        self_hist.len() == other_hist.len()
-            && self_hist
-                .iter()
-                .zip(other_hist.iter())
-                .all(|(a, b)| a.content_equals(b))
+    /// What the phone doesn't have yet. Empty means the upload matched.
+    pub(crate) fn differences(&self, sent: &UserHistoryRequest) -> Differences {
+        let mut found = Differences::default();
+        found.compare_lists(
+            "history",
+            (&self.history, |h| h.manga_id),
+            (&sent.history, |h| h.manga_id),
+            HistoryResponse::compare,
+        );
+        found
     }
 }
 

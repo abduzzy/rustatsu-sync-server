@@ -36,8 +36,11 @@ use crate::{
 
 const REQUEST_ID_HEADER: &str = "x-request-id";
 
+/// 200 MB. The app uploads its whole library every time, about 1.8 KB for each
+/// manga, so a large one needs far more than an ordinary request.
+const MAX_SYNC_BYTES: usize = 200 * 1024 * 1024;
 /// 50 MB
-const MAX_BODY_BYTES: usize = 50 * 1024 * 1024;
+const MAX_BACKUP_BYTES: usize = 50 * 1024 * 1024;
 
 pub fn init_router(app_state: AppState) -> Router {
     let allowed_origins: Vec<HeaderValue> = app_state
@@ -78,12 +81,12 @@ pub fn init_router(app_state: AppState) -> Router {
 
     let resources_favourites_route = Router::new()
         .route("/", post(crate::controllers::resources::favourites::store))
-        .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
+        .layer(DefaultBodyLimit::max(MAX_SYNC_BYTES))
         .route("/", get(crate::controllers::resources::favourites::index));
 
     let resources_history_route = Router::new()
         .route("/", post(crate::controllers::resources::history::store))
-        .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
+        .layer(DefaultBodyLimit::max(MAX_SYNC_BYTES))
         .route("/", get(crate::controllers::resources::history::index));
 
     // Backups are heavy, so they get a lower limit of their own.
@@ -94,7 +97,7 @@ pub fn init_router(app_state: AppState) -> Router {
             post(crate::controllers::api_v1::backup::preview),
         )
         .route("/import", post(crate::controllers::api_v1::backup::import))
-        .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
+        .layer(DefaultBodyLimit::max(MAX_BACKUP_BYTES))
         .layer(middleware::from_fn_with_state(
             rate_limiter(20, 60),
             rate_limit_middleware,
@@ -116,6 +119,19 @@ pub fn init_router(app_state: AppState) -> Router {
         .route(
             "/favourites/{category_id}/{manga_id}",
             delete(crate::controllers::api_v1::library::remove_favourite),
+        )
+        .route(
+            "/categories",
+            get(crate::controllers::api_v1::library::categories),
+        )
+        .route("/stats", get(crate::controllers::api_v1::library::stats))
+        // As strict as signing in, because it also checks a password.
+        .route(
+            "/password",
+            post(crate::controllers::me::change_password).layer(middleware::from_fn_with_state(
+                rate_limiter(5, 60),
+                rate_limit_middleware,
+            )),
         )
         .nest("/backup", backup_route);
 

@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useQuery } from '@pinia/colada'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ApiError } from '../api/client'
 import { fetchManga } from '../api/manga'
-import { formatRating } from '../utils/format'
+import EmptyState from '../components/EmptyState.vue'
+import MangaCover from '../components/MangaCover.vue'
+import { formatName, formatRating } from '../utils/format'
 
 const route = useRoute()
+const router = useRouter()
 
 const { data: manga, error, isPending } = useQuery({
   key: () => ['manga', String(route.params.id)],
@@ -29,71 +32,97 @@ const originalUrl = computed(() =>
     ? manga.value?.public_url
     : undefined,
 )
+const facts = computed(() =>
+  manga.value
+    ? [
+        { label: 'Rating', value: formatRating(manga.value.rating) },
+        { label: 'Status', value: manga.value.state && formatName(manga.value.state) },
+        { label: 'Source', value: formatName(manga.value.source) },
+      ].filter((fact) => fact.value)
+    : [],
+)
+
+// Goes back to the same place in the list, or to the history from a direct link.
+function goBack() {
+  if (window.history.state?.back) router.back()
+  else void router.push('/history')
+}
 </script>
 
 <template>
-  <UContainer class="py-6">
-    <div v-if="isPending" class="flex flex-col items-center justify-center gap-4 py-16">
-      <UIcon name="i-lucide-loader-circle" class="size-8 animate-spin" aria-label="Loading" />
+  <div class="relative isolate">
+    <!-- The cover again, blurred, as this manga's own colours. -->
+    <div v-if="manga?.cover_url" class="absolute inset-x-0 top-0 -z-10 h-72 overflow-hidden" aria-hidden="true">
+      <img
+        :src="manga.cover_url"
+        alt=""
+        referrerpolicy="no-referrer"
+        class="size-full scale-125 object-cover opacity-35 blur-3xl"
+        @error="($event.target as HTMLElement).remove()"
+      />
+      <div class="absolute inset-0 bg-linear-to-b from-transparent to-(--ui-bg)" />
     </div>
 
-    <UAlert v-else-if="!manga" color="error" :title="errorMessage" />
+    <UContainer class="py-6 sm:py-8">
+      <UButton
+        icon="i-lucide-arrow-left"
+        label="Back"
+        color="neutral"
+        variant="ghost"
+        class="-ml-2.5 mb-4"
+        @click="goBack"
+      />
 
-    <div v-else class="mx-auto max-w-4xl">
-      <div class="flex flex-col gap-6 sm:flex-row">
-        <img
-          :src="manga.cover_url"
-          :alt="manga.title"
-          class="h-64 w-48 shrink-0 rounded-lg bg-muted object-cover shadow"
-        />
+      <div v-if="isPending" class="flex flex-col gap-6 sm:flex-row sm:gap-10" aria-label="Loading">
+        <USkeleton class="aspect-[2/3] w-44 rounded-lg sm:w-60" />
+        <div class="flex-1 space-y-4">
+          <USkeleton class="h-9 w-3/5" />
+          <USkeleton class="h-4 w-2/5" />
+        </div>
+      </div>
 
-        <div class="min-w-0 space-y-3">
-          <div>
-            <h1 class="text-2xl font-bold">{{ manga.title }}</h1>
-            <p v-if="manga.alt_title" class="text-sm text-muted-foreground">
-              {{ manga.alt_title }}
-            </p>
+      <EmptyState v-else-if="!manga" icon="i-lucide-book-x" :message="errorMessage" />
+
+      <div v-else class="flex flex-col gap-6 sm:flex-row sm:gap-10">
+        <MangaCover :src="manga.cover_url" :title="manga.title" class="w-44 shrink-0 self-start shadow-xl sm:w-60" />
+
+        <div class="min-w-0 max-w-2xl space-y-6 sm:pt-2">
+          <div class="space-y-1.5">
+            <h1 class="text-3xl font-semibold leading-tight tracking-tight text-balance text-highlighted sm:text-4xl">
+              {{ manga.title }}
+            </h1>
+            <p v-if="manga.alt_title" class="text-muted">{{ manga.alt_title }}</p>
+            <p v-if="manga.author" class="text-toned">{{ manga.author }}</p>
           </div>
 
-          <dl class="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
-            <div>
-              <dt class="text-muted-foreground">Author</dt>
-              <dd>{{ manga.author ?? '—' }}</dd>
-            </div>
-            <div>
-              <dt class="text-muted-foreground">Rating</dt>
-              <dd>{{ formatRating(manga.rating) }}</dd>
-            </div>
-            <div>
-              <dt class="text-muted-foreground">State</dt>
-              <dd>{{ manga.state ?? '—' }}</dd>
-            </div>
-            <div>
-              <dt class="text-muted-foreground">Source</dt>
-              <dd>{{ manga.source }}</dd>
+          <dl class="flex flex-wrap gap-x-10 gap-y-4">
+            <div v-for="fact in facts" :key="fact.label">
+              <dt class="text-sm text-muted">{{ fact.label }}</dt>
+              <dd class="font-medium tabular-nums text-highlighted">{{ fact.value }}</dd>
             </div>
           </dl>
 
-          <div v-if="manga.tags.length > 0" class="flex flex-wrap gap-1">
-            <UBadge
+          <ul v-if="manga.tags.length > 0" class="flex flex-wrap gap-2" aria-label="Tags">
+            <li
               v-for="tag in manga.tags"
               :key="tag.title"
-              variant="subtle"
+              class="rounded-full bg-elevated px-3 py-1 text-sm text-toned"
             >
               {{ tag.title }}
-            </UBadge>
-          </div>
+            </li>
+          </ul>
 
           <UButton
             v-if="originalUrl"
             :to="originalUrl"
             target="_blank"
             rel="noopener noreferrer"
-            icon="i-lucide-external-link"
+            size="lg"
+            trailing-icon="i-lucide-arrow-up-right"
             label="Open original"
           />
         </div>
       </div>
-    </div>
-  </UContainer>
+    </UContainer>
+  </div>
 </template>

@@ -16,6 +16,9 @@ pub enum ApplicationError {
     #[error("resource is missing: {0}")]
     ResourceNotFound(String),
 
+    #[error("the current password is wrong")]
+    WrongCurrentPassword,
+
     #[error("unauthorized")]
     Unauthorized,
 }

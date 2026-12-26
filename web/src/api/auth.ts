@@ -18,6 +18,13 @@ export function resetPassword(token: string, password: string): Promise<void> {
   return post<void>('/reset-password', { reset_token: token, password })
 }
 
+export function changePassword(current: string, password: string): Promise<void> {
+  return post<void>('/api/v1/password', {
+    current_password: current,
+    new_password: password,
+  })
+}
+
 export async function fetchMe(signal?: AbortSignal): Promise<User> {
   return get<User>('/me', signal)
 }

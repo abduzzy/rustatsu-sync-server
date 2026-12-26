@@ -54,6 +54,7 @@ rustatsu-core = { path = "crates/core" }
 secrecy = "0.10.3"
 serde-aux = "4.7.0"
 serde_ignored = "0.1"
+serde_path_to_error = "0.1"
 serde_json = "1.0.157"
 tokio = "1.55.0"
 tower = "0.5.3"

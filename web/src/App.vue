@@ -14,7 +14,7 @@ const showNavBar = computed(
   <UApp>
     <div class="flex min-h-screen flex-col">
       <AppNavBar v-if="showNavBar" />
-      <main class="flex-1">
+      <main class="flex-1" :class="showNavBar && 'pb-14 sm:pb-0'">
         <RouterView />
       </main>
     </div>

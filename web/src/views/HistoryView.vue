@@ -1,107 +1,97 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { useWindowVirtualizer } from '@tanstack/vue-virtual'
-import { useHistoryStore } from '../stores/history'
-import HistoryCard from '../components/HistoryCard.vue'
+import { useHistory } from '../stores/history'
 import ConfirmRemove from '../components/ConfirmRemove.vue'
 import EmptyState from '../components/EmptyState.vue'
+import HistoryCard from '../components/HistoryCard.vue'
+import PageHeader from '../components/PageHeader.vue'
+import PageLinks from '../components/PageLinks.vue'
 import type { HistoryEntry } from '../types'
+import { formatPeriod } from '../utils/format'
+import { usePage } from '../utils/usePage'
+import { useSearchParam } from '../utils/useSearchParam'
 
-// Height of the sticky navbar; virtual rows are offset by it so the first
-// row is never hidden underneath.
-const NAVBAR_OFFSET = 64
-
-const { entries, error, isPending, remove } = useHistoryStore()
-const query = ref('')
+const query = useSearchParam('q')
+const { page } = usePage()
+const { data, error, isPending, isPlaceholderData, remove } = useHistory(() => ({
+  page: page.value,
+  search: query.value,
+}))
 const removing = ref<HistoryEntry | null>(null)
 
-const filtered = computed(() => {
-  const q = query.value.trim().toLowerCase()
-  if (!q) return entries.value
-  return entries.value.filter((entry) => {
-    const haystack = [
-      entry.manga.title,
-      entry.manga.author ?? '',
-      entry.manga.source,
-    ]
-      .join(' ')
-      .toLowerCase()
-    return haystack.includes(q)
-  })
-})
-
-// HistoryCard is a uniform-height row (~160px) plus a pb-3 gap.
-const virtualizer = useWindowVirtualizer(
-  computed(() => ({
-    count: filtered.value.length,
-    estimateSize: () => 172,
-    overscan: 6,
-    scrollMargin: NAVBAR_OFFSET,
-    getItemKey: (index) => filtered.value[index]?.manga.id ?? index,
-  })),
-)
-
-function measureRow(el: unknown) {
-  if (el instanceof Element) {
-    virtualizer.value.measureElement(el)
+// The server sends the newest first, so equal periods are next to each other.
+const periods = computed(() => {
+  const now = new Date()
+  const result: { name: string; entries: HistoryEntry[] }[] = []
+  for (const entry of data.value?.history ?? []) {
+    const name = formatPeriod(entry.updated_at, now)
+    const last = result[result.length - 1]
+    if (last?.name === name) last.entries.push(entry)
+    else result.push({ name, entries: [entry] })
   }
-}
+  return result
+})
 </script>
 
 <template>
-  <UContainer class="py-6">
-    <div class="mb-4 flex flex-wrap items-center justify-between gap-4">
-      <h1 class="text-2xl font-bold">History</h1>
-      <UInput
-        v-model="query"
-        icon="i-lucide-search"
-        placeholder="Search history..."
-        class="w-full sm:w-64"
-        aria-label="Search history"
-      />
-    </div>
+  <UContainer class="py-6 sm:py-8">
+    <PageHeader
+      v-model="query"
+      title="History"
+      :count="data?.total"
+      search-label="Search history"
+    />
 
-    <UAlert v-if="error" color="error" :title="error.message || 'Failed to load history'" />
+    <UAlert
+      v-if="error"
+      color="error"
+      variant="soft"
+      class="mb-4"
+      :title="error.message || 'Failed to load history'"
+    />
 
-    <div v-if="isPending" class="space-y-3">
-      <USkeleton v-for="n in 6" :key="n" class="h-40 w-full" />
-    </div>
-
-    <template v-else-if="!error || entries.length > 0">
-      <div v-if="filtered.length > 0">
-        <div
-          :style="{
-            height: `${virtualizer.getTotalSize()}px`,
-            position: 'relative',
-          }"
-        >
-          <div
-            v-for="vitem in virtualizer.getVirtualItems()"
-            :key="String(vitem.key)"
-            :data-index="vitem.index"
-            :ref="measureRow"
-            :style="{
-              position: 'absolute',
-              top: 0,
-              left: 0,
-              width: '100%',
-              transform: `translateY(${vitem.start - virtualizer.options.scrollMargin}px)`,
-            }"
-          >
-            <div class="pb-3">
-              <HistoryCard
-                :entry="filtered[vitem.index]"
-                @remove="removing = filtered[vitem.index]"
-              />
-            </div>
-          </div>
+    <div v-if="isPending" class="grid gap-x-8 gap-y-5 pt-4 lg:grid-cols-2" aria-label="Loading">
+      <div v-for="n in 12" :key="n" class="flex items-center gap-4 px-2">
+        <USkeleton class="h-21 w-14 rounded-lg" />
+        <div class="flex-1 space-y-2.5">
+          <USkeleton class="h-4 w-3/5" />
+          <USkeleton class="h-3 w-2/5" />
         </div>
       </div>
+    </div>
+
+    <template v-else-if="data">
+      <div
+        v-if="periods.length > 0"
+        class="transition-opacity"
+        :class="isPlaceholderData && 'opacity-50'"
+        :aria-busy="isPlaceholderData"
+      >
+        <section v-for="period in periods" :key="period.name">
+          <h2 class="px-2 pb-2 pt-5 text-sm font-medium text-muted">{{ period.name }}</h2>
+          <div class="grid gap-x-8 gap-y-1 lg:grid-cols-2">
+            <HistoryCard
+              v-for="entry in period.entries"
+              :key="entry.manga.id"
+              :entry="entry"
+              @remove="removing = entry"
+            />
+          </div>
+        </section>
+        <PageLinks :page="data.page" :page-size="data.page_size" :total="data.total" />
+      </div>
       <EmptyState
+        library
+        v-else-if="query"
+        icon="i-lucide-search-x"
+        message="No history entries match your search."
+        hint="Try part of the title, or the author or source."
+      />
+      <EmptyState
+        library
         v-else
-        :message="
-          query ? 'No history entries match your search.' : 'No history yet.'
-        "
+        message="No history yet."
+        hint="Read something in the Kotatsu app and sync it, or import a backup."
       />
     </template>
 

@@ -27,3 +27,9 @@ pub struct UserResetPasswordInput {
     pub token: SecretString,
     pub password: SecretString,
 }
+
+pub struct ChangePasswordInput {
+    pub user_id: i64,
+    pub current_password: SecretString,
+    pub new_password: SecretString,
+}

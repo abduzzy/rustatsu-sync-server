@@ -23,7 +23,7 @@ use tokio::{net::TcpListener, signal};
 use tracing::{error, info};
 use tracing_panic::panic_hook;
 
-const MAX_BODY_SIZE: usize = 52_428_800;
+const MAX_BODY_SIZE: usize = 200 * 1024 * 1024;
 
 #[derive(Clone)]
 struct RecordState {

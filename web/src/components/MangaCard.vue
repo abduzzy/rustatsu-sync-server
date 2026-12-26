@@ -1,32 +1,42 @@
 <script setup lang="ts">
 import type { MangaSummary } from '../types'
+import { formatName } from '../utils/format'
+import MangaCover from './MangaCover.vue'
 
-defineProps<{ manga: MangaSummary }>()
+defineProps<{ manga: MangaSummary; pinned: boolean }>()
+const emit = defineEmits<{ remove: [] }>()
 </script>
 
 <template>
-  <UCard class="relative overflow-hidden">
-    <div v-if="$slots.actions" class="absolute right-2 top-2 z-10">
-      <slot name="actions" />
-    </div>
-    <RouterLink :to="`/manga/${manga.id}`" class="block">
-      <img
+  <div class="group relative">
+    <div class="relative">
+      <MangaCover
         :src="manga.cover_url"
-        :alt="manga.title"
-        loading="lazy"
-        class="aspect-[2/3] w-full bg-muted object-cover"
+        :title="manga.title"
+        class="transition-opacity group-hover:opacity-90"
       />
-      <div class="space-y-1 p-3">
-        <p class="line-clamp-2 text-sm font-semibold leading-snug">
-          {{ manga.title }}
-        </p>
-        <div class="flex items-center gap-1 text-xs text-muted-foreground">
-          <span class="line-clamp-1">{{ manga.source }}</span>
-          <UBadge v-if="manga.nsfw" size="xs" color="error" variant="solid">
-            NSFW
-          </UBadge>
-        </div>
+      <div class="absolute left-1.5 top-1.5 flex gap-1 text-xs font-medium text-white">
+        <span v-if="pinned" class="rounded-md bg-black/65 p-1" title="Pinned">
+          <UIcon name="i-lucide-pin" class="block size-3.5" aria-label="Pinned" />
+        </span>
+        <span v-if="manga.nsfw" class="rounded-md bg-black/65 px-1.5 py-0.5">18+</span>
       </div>
+    </div>
+    <RouterLink
+      :to="`/manga/${manga.id}`"
+      class="mt-2 line-clamp-2 text-sm font-medium leading-snug text-highlighted outline-none before:absolute before:inset-0 before:rounded-lg focus-visible:before:ring-2 focus-visible:before:ring-primary"
+    >
+      {{ manga.title }}
     </RouterLink>
-  </UCard>
+    <p class="mt-0.5 truncate text-xs text-muted">{{ formatName(manga.source) }}</p>
+
+    <button
+      type="button"
+      class="reveal absolute right-1.5 top-1.5 flex size-8 cursor-pointer items-center justify-center rounded-md bg-black/65 text-white hover:bg-error"
+      :aria-label="`Remove ${manga.title} from this category`"
+      @click="emit('remove')"
+    >
+      <UIcon name="i-lucide-trash-2" class="size-4" />
+    </button>
+  </div>
 </template>

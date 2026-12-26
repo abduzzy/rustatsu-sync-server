@@ -103,21 +103,18 @@ impl MangaRepository for PostgreSQLMangaRepository {
             return Ok(Vec::new());
         }
 
-        let mut builder: QueryBuilder<Postgres> = QueryBuilder::new(
+        // One array parameter: a list of placeholders stops working at 65,535 ids.
+        let query = sqlx::query(
             r#"
                 SELECT 
                     id, title, alt_title, url, public_url, rating, nsfw, content_rating, cover_url, large_cover_url, state, author, source
                 FROM mangas
-                WHERE id in (
+                WHERE id = ANY($1);
             "#,
-        );
-        let mut builder_value_separator = builder.separated(", ");
-        for id in ids.iter() {
-            builder_value_separator.push_bind(id);
-        }
-        builder_value_separator.push_unseparated(");");
+        )
+        .bind(ids);
 
-        let mut manga_stream = builder.build().fetch(&self.pool);
+        let mut manga_stream = query.fetch(&self.pool);
 
         let mut manga = Vec::new();
         while let Some(row) = manga_stream.try_next().await.map_err(map_sqlx_error)? {

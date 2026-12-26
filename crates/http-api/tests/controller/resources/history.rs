@@ -232,3 +232,35 @@ async fn should_be_ok_when_history_is_empty_and_sync_timestamp_is_set() {
 
     test_state.cleanup().await;
 }
+
+/// The server shortens long text to fit its columns. That alone must not make
+/// it send everything back on every sync.
+#[tokio::test]
+async fn overlong_text_still_counts_as_unchanged() {
+    let example_file = File::open("tests/assets/user_history.json").unwrap();
+    let mut upload: UserHistoryRequest = serde_json::from_reader(example_file).unwrap();
+    upload.history[0].manga.alt_title = Some("漫".repeat(1173));
+    upload.history[1].manga.author = Some("a".repeat(121));
+
+    let mut test_state = TestState::new(true).await;
+    let (_, token) = test_state.generate_jwt_with_user().await;
+    let post = |upload: &UserHistoryRequest| {
+        Request::builder()
+            .method("POST")
+            .uri("/resource/history")
+            .header(axum::http::header::CONTENT_TYPE, "application/json")
+            .header(axum::http::header::AUTHORIZATION, format!("bearer {token}"))
+            .body(Body::from(serde_json::to_string(upload).unwrap()))
+            .unwrap()
+    };
+
+    let response = test_state.generate_response(post(&upload)).await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+
+    // A row the phone lacks is still sent back.
+    upload.history.pop();
+    let response = test_state.generate_response(post(&upload)).await;
+    assert_eq!(response.status(), StatusCode::OK);
+
+    test_state.cleanup().await;
+}

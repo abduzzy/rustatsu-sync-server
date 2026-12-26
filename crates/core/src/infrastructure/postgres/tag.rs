@@ -62,22 +62,19 @@ impl TagRepository for PostgreSQLTagRepository {
             return Ok(Vec::new());
         }
 
-        let mut builder: QueryBuilder<Postgres> = QueryBuilder::new(
+        // One array parameter: a list of placeholders stops working at 65,535 ids.
+        let query = sqlx::query(
             r#"
                 SELECT 
                     manga_tags.manga_id, tags.id, tags.title, tags."key", tags.source, tags.pinned
                 FROM manga_tags
                 INNER JOIN tags ON manga_tags.tag_id = tags.id
-                WHERE manga_tags.manga_id in (
+                WHERE manga_tags.manga_id = ANY($1);
             "#,
-        );
-        let mut builder_value_separator = builder.separated(", ");
-        for id in manga_ids {
-            builder_value_separator.push_bind(id);
-        }
-        builder_value_separator.push_unseparated(");");
+        )
+        .bind(manga_ids);
 
-        let mut tags_stream = builder.build().fetch(&self.pool);
+        let mut tags_stream = query.fetch(&self.pool);
 
         let mut manga_tags = Vec::new();
         while let Some(row) = tags_stream.try_next().await.map_err(map_sqlx_error)? {

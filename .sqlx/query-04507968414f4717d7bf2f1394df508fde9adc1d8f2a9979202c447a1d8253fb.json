@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT mangas.source AS name, count(*) AS \"count!\"\n                FROM history\n                INNER JOIN mangas ON mangas.id = history.manga_id\n                WHERE history.user_id = $1 AND history.deleted_at = 0\n                    AND ($2::bool OR (mangas.nsfw OR mangas.content_rating IS NOT DISTINCT FROM 'ADULT') IS NOT TRUE)\n                    AND mangas.source <> ''\n                GROUP BY mangas.source\n                ORDER BY count(*) DESC, mangas.source;\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "mangas",
+            "name": "source"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "04507968414f4717d7bf2f1394df508fde9adc1d8f2a9979202c447a1d8253fb"
+}

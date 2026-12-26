@@ -1,61 +1,53 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import type { HistoryEntry } from '../types'
-import { formatProgress, formatRelativeTime } from '../utils/format'
+import { formatName, formatRelativeTime } from '../utils/format'
+import MangaCover from './MangaCover.vue'
 
-defineProps<{ entry: HistoryEntry }>()
+const props = defineProps<{ entry: HistoryEntry }>()
 const emit = defineEmits<{ remove: [] }>()
+
+const percent = computed(() =>
+  props.entry.progress === null ? null : Math.round(props.entry.progress * 100),
+)
 </script>
 
 <template>
-  <UCard class="overflow-hidden">
-    <div class="flex gap-3">
+  <div class="group relative flex items-center gap-4 rounded-xl p-2 transition-colors hover:bg-elevated/60">
+    <MangaCover :src="entry.manga.cover_url" :title="entry.manga.title" class="w-14 shrink-0" />
+
+    <div class="min-w-0 flex-1 space-y-1">
+      <!-- The link covers the whole row. -->
       <RouterLink
         :to="`/manga/${entry.manga.id}`"
-        class="shrink-0"
-        :aria-label="entry.manga.title"
+        class="line-clamp-1 font-medium text-highlighted outline-none before:absolute before:inset-0 before:rounded-xl focus-visible:before:ring-2 focus-visible:before:ring-primary"
       >
-        <img
-          :src="entry.manga.cover_url"
-          :alt="entry.manga.title"
-          loading="lazy"
-          class="h-32 w-24 rounded-md bg-muted object-cover"
-        />
+        {{ entry.manga.title }}
       </RouterLink>
-
-      <div class="flex min-w-0 flex-1 flex-col gap-1 py-1">
-        <div class="flex items-start justify-between gap-2">
-          <RouterLink
-            :to="`/manga/${entry.manga.id}`"
-            class="line-clamp-2 font-semibold leading-snug hover:underline"
-          >
-            {{ entry.manga.title }}
-          </RouterLink>
-          <UButton
-            icon="i-lucide-trash-2"
-            variant="ghost"
-            size="sm"
-            color="error"
-            aria-label="Remove from history"
-            @click="emit('remove')"
-          />
-        </div>
-        <p class="text-xs text-muted-foreground">{{ entry.manga.source }}</p>
-        <div class="mt-auto space-y-1">
-          <div
-            class="flex items-center justify-between text-xs text-muted-foreground"
-          >
-            <span>
-              Last read {{ formatRelativeTime(entry.updated_at) }}
-            </span>
-            <span>{{ formatProgress(entry.progress) }}</span>
+      <p class="truncate text-sm text-muted">
+        {{ formatRelativeTime(entry.updated_at) }} · {{ formatName(entry.manga.source) }}
+      </p>
+      <div class="flex h-5 items-center gap-3 text-xs tabular-nums text-muted">
+        <span v-if="percent === null">Progress unknown</span>
+        <span v-else-if="percent >= 100" class="inline-flex items-center gap-1">
+          <UIcon name="i-lucide-check" class="size-3.5" /> Finished
+        </span>
+        <template v-else>
+          <div class="h-1 max-w-48 flex-1 overflow-hidden rounded-full bg-accented">
+            <div class="h-full rounded-full bg-primary" :style="{ width: `${percent}%` }" />
           </div>
-          <UProgress
-            v-if="entry.progress !== null"
-            :model-value="entry.progress * 100"
-            size="xs"
-          />
-        </div>
+          <span>{{ percent }}%</span>
+        </template>
       </div>
     </div>
-  </UCard>
+
+    <UButton
+      icon="i-lucide-trash-2"
+      variant="ghost"
+      color="neutral"
+      class="reveal relative text-muted hover:text-error"
+      :aria-label="`Remove ${entry.manga.title} from history`"
+      @click="emit('remove')"
+    />
+  </div>
 </template>

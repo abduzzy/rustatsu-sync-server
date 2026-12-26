@@ -12,5 +12,5 @@ pub mod manga;
 pub mod manga_tag;
 pub mod sync;
 pub mod tag;
-mod text;
+pub mod text;
 pub mod user;

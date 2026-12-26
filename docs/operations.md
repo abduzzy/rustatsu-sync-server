@@ -91,6 +91,32 @@ FROM users u GROUP BY lower(email) HAVING count(*) > 1;
 
 To merge a pair, export a backup from one on the web page and import it into the other.
 
+## When a sync fails with status 400
+
+Look for the warning `request body refused:` just before it. It never quotes the data.
+
+| Reason in the log | Meaning |
+|---|---|
+| `it could not be read completely` | The upload was cut off: the phone lost its connection, or a proxy stopped it |
+| `the JSON ends too early`, `it isn't valid JSON` | It arrived damaged |
+| `a field is missing or has the wrong type, at …` | The app sends something this server doesn't expect (status 422) |
+
+## Large libraries
+
+The app uploads the whole history, or all favourites, in one request each time: about 1.8 KB for
+each manga. The server accepts up to 200 MB, which is roughly 110,000 favourites. A proxy in
+front of it may have a lower limit of its own; a sync it refuses fails with status 413, and the
+app doesn't show why.
+
+## When a sync sends everything back
+
+An upload that matches the stored data is answered with `204` and nothing else. Otherwise the
+answer is `200` with the whole list, and the log says why: `sending the full data back,
+differences: manga.tags: 25`. It shows field names and row counts, never values.
+
+One `200` after changes elsewhere is normal. If the same difference returns on every sync, the
+phone isn't saving what the server sends.
+
 ## When the app changes
 
 A log warning like `unknown field in sync upload, ignored: history[].manga.new_field` means a

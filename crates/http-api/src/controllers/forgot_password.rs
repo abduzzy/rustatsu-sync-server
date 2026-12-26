@@ -1,10 +1,10 @@
 use std::borrow::Cow;
 
-use axum::{Json, extract::State, http::StatusCode, response::IntoResponse};
+use axum::{extract::State, http::StatusCode, response::IntoResponse};
 use serde::Deserialize;
 use validator::{Validate, ValidateEmail, ValidateLength, ValidationError, ValidationErrors};
 
-use crate::{error::Error, state::SharedAppState};
+use crate::{dto::body::JsonBody, error::Error, state::SharedAppState};
 
 #[derive(Deserialize)]
 pub struct ForgotPasswordRequest {
@@ -41,7 +41,7 @@ impl Validate for ForgotPasswordRequest {
 #[tracing::instrument(name = "request::forgot_password", skip_all)]
 pub async fn forgot_password(
     State(app_state): State<SharedAppState>,
-    Json(request): Json<ForgotPasswordRequest>,
+    JsonBody(request): JsonBody<ForgotPasswordRequest>,
 ) -> Result<impl IntoResponse, Error> {
     request.validate().map_err(Error::Validation)?;
 

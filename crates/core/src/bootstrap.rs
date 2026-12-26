@@ -28,6 +28,7 @@ use crate::{
             port::{MangaQueryService, MangaQueryServiceImpl},
         },
         user::{
+            change_password::ChangePasswordUseCase,
             get_user_by_auth_token::GetUserByAuthTokenUseCase,
             get_user_by_id::GetUserByIdUseCase,
             login_or_create_user::LoginOrCreateUserUseCase,
@@ -173,6 +174,10 @@ pub async fn build(config: Config) -> Result<App, anyhow::Error> {
         user_repository: user_repository.clone(),
         auth_token: auth_token.clone(),
     };
+    let change_password_use_case = ChangePasswordUseCase {
+        user_repository: user_repository.clone(),
+        password_manager: password_manager.clone(),
+    };
     let login_or_create_user_use_case = LoginOrCreateUserUseCase {
         user_repository,
         password_manager,
@@ -204,6 +209,7 @@ pub async fn build(config: Config) -> Result<App, anyhow::Error> {
         auth_service: Arc::new(AuthServiceImpl {
             login_or_create_user_use_case,
             get_user_by_auth_token_use_case,
+            change_password_use_case,
         }),
         password_reset_service: Arc::new(PasswordResetServiceImpl {
             request_reset_password_use_case,

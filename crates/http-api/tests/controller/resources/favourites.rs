@@ -175,13 +175,13 @@ async fn should_be_ok_when_update_user_favourites_with_data() {
 
 #[tokio::test]
 async fn should_be_error_when_update_user_favourites_body_is_too_large() {
-    // The 50MB `DefaultBodyLimit` on the write route must reject oversized
+    // The 200 MB `DefaultBodyLimit` on the write route must reject oversized
     // payloads with 413 before any deserialization.
     let mut test_state = TestState::new(true).await;
 
     let (_, token) = test_state.generate_jwt_with_user().await;
 
-    let oversized_body = vec![b'x'; 52_428_800 + 1];
+    let oversized_body = vec![b'x'; 200 * 1024 * 1024 + 1];
     let request = Request::builder()
         .method("POST")
         .uri("/resource/favourites")
@@ -317,9 +317,17 @@ async fn should_shorten_overlong_text_instead_of_failing_the_sync() {
     let (status, body) = test_state
         .post_json("/resource/favourites", Some(&token), &payload)
         .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
+    // Shortening alone isn't a difference the phone needs to hear about.
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
 
-    let body: serde_json::Value = serde_json::from_str(&body).unwrap();
+    let request = Request::builder()
+        .uri("/resource/favourites")
+        .header(axum::http::header::AUTHORIZATION, format!("bearer {token}"))
+        .body(Body::empty())
+        .unwrap();
+    let response = test_state.generate_response(request).await;
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
     let length = |value: &serde_json::Value| value.as_str().unwrap().chars().count();
     assert_eq!(length(&body["categories"][0]["title"]), 255);
     assert_eq!(

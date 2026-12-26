@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n                SELECT\n                    history.updated_at, history.percent,\n                    mangas.id, mangas.title, mangas.author, mangas.source, mangas.cover_url,\n                    (mangas.nsfw OR mangas.content_rating IS NOT DISTINCT FROM 'ADULT') AS \"nsfw!\"\n                FROM history\n                INNER JOIN mangas ON mangas.id = history.manga_id\n                WHERE history.user_id = $1 AND history.deleted_at = 0\n                ORDER BY history.updated_at DESC, mangas.id;\n            ",
+  "query": "\n                SELECT\n                    history.updated_at, history.percent,\n                    mangas.id, mangas.title, mangas.author, mangas.source, mangas.cover_url,\n                    (mangas.nsfw OR mangas.content_rating IS NOT DISTINCT FROM 'ADULT') AS \"nsfw!\"\n                FROM history\n                INNER JOIN mangas ON mangas.id = history.manga_id\n                WHERE history.user_id = $1 AND history.deleted_at = 0\n                    AND ($2::bool OR (mangas.nsfw OR mangas.content_rating IS NOT DISTINCT FROM 'ADULT') IS NOT TRUE)\n                    AND (\n                        $3::text = ''\n                        OR position(lower($3) IN lower(concat_ws(\n                            chr(10), mangas.title, mangas.author, replace(mangas.source, '_', ' ')\n                        ))) > 0\n                    )\n                ORDER BY history.updated_at DESC, mangas.id\n                LIMIT $4 OFFSET $5;\n            ",
   "describe": {
     "columns": [
       {
@@ -89,6 +89,10 @@
     ],
     "parameters": {
       "Left": [
+        "Int8",
+        "Bool",
+        "Text",
+        "Int8",
         "Int8"
       ]
     },
@@ -103,5 +107,5 @@
       null
     ]
   },
-  "hash": "fe84564cde342b6e3cdd7a229c15f0a7d1b00d20722d6b0d2c5d2b16228bdad9"
+  "hash": "12e4daf813d853a75505a06814494672f55a74e4b2ed3994d3f9e3c5f4112497"
 }

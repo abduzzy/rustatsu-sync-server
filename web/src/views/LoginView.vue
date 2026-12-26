@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import AuthPage from '../components/AuthPage.vue'
 import { useAuthStore } from '../stores/auth'
 
 const router = useRouter()
@@ -37,45 +38,34 @@ async function onSubmit() {
 </script>
 
 <template>
-  <div class="flex min-h-screen items-center justify-center px-4">
-    <UCard class="w-full max-w-sm">
-      <div class="space-y-4">
-        <div class="space-y-1">
-          <h1 class="text-xl font-bold">Rustatsu Sync</h1>
-          <p class="text-sm text-muted-foreground">
-            Sign in to browse your history and favourites.
-          </p>
-        </div>
+  <AuthPage
+    title="Sign in to Rustatsu"
+    description="Use the same email and password as in the Kotatsu app."
+  >
+    <UAlert v-if="error" color="error" variant="soft" :title="error" />
 
-        <UAlert v-if="error" color="error" :title="error" />
-
-        <form class="space-y-4" @submit.prevent="onSubmit">
-          <UFormField label="Email" name="email" required>
-            <UInput
-              v-model="email"
-              type="email"
-              autocomplete="email"
-              placeholder="you@example.com"
-            />
-          </UFormField>
-          <UFormField label="Password" name="password" required>
-            <UInput
-              v-model="password"
-              type="password"
-              autocomplete="current-password"
-            />
-          </UFormField>
-          <UButton
-            type="submit"
-            block
-            :loading="loading"
-            label="Sign in"
-          />
-        </form>
-        <p class="text-center text-sm">
-          <ULink to="/forgot-password" class="text-primary">Forgot password?</ULink>
-        </p>
-      </div>
-    </UCard>
-  </div>
+    <form class="space-y-4" @submit.prevent="onSubmit">
+      <UFormField label="Email" name="email">
+        <UInput
+          v-model="email"
+          type="email"
+          size="lg"
+          autocomplete="email"
+          placeholder="you@example.com"
+        />
+      </UFormField>
+      <UFormField label="Password" name="password">
+        <template #hint>
+          <ULink to="/forgot-password" class="text-sm">Forgot password?</ULink>
+        </template>
+        <UInput
+          v-model="password"
+          type="password"
+          size="lg"
+          autocomplete="current-password"
+        />
+      </UFormField>
+      <UButton type="submit" block size="lg" :loading="loading" label="Sign in" />
+    </form>
+  </AuthPage>
 </template>

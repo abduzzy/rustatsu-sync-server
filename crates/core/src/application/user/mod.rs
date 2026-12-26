@@ -1,3 +1,4 @@
+pub mod change_password;
 pub mod get_user_by_auth_token;
 pub mod get_user_by_id;
 pub mod login_or_create_user;

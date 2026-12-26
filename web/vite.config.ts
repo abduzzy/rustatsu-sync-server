@@ -14,7 +14,10 @@ export default defineConfig({
   plugins: [
     vue(),
     ui({
-      ui: { colors: { neutral: 'neutral' } },
+      ui: {
+        colors: { neutral: 'neutral' },
+        input: { slots: { root: 'w-full' } },
+      },
       // Bundle the icons, so browsers don't fetch them from an outside service.
       icon: { clientBundle: { scan: true } },
     }),

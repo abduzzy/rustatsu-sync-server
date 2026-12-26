@@ -8,6 +8,7 @@ use axum::{
 };
 
 use crate::{
+    dto::body::JsonBody,
     dto::{
         request::UserFavouriteRequest, response::UserFavouriteResponse,
         unknown_fields::WithUnknownFields,
@@ -32,7 +33,7 @@ pub async fn store(
     Extension(user): Extension<Arc<User>>,
     State(app_state): State<SharedAppState>,
     headers: HeaderMap,
-    Json(upload): Json<WithUnknownFields<UserFavouriteRequest>>,
+    JsonBody(upload): JsonBody<WithUnknownFields<UserFavouriteRequest>>,
 ) -> Result<impl IntoResponse, Error> {
     let user_favourite = upload.report(&headers);
     let request = user_favourite.clone();
@@ -44,9 +45,11 @@ pub async fn store(
     let user_favourite_resource = app_state.favourite_sync_service.get(user.id).await?;
     let response: UserFavouriteResponse = user_favourite_resource.into();
 
-    if response.content_equals(&request) {
+    let differences = response.differences(&request);
+    if differences.is_empty() {
         return Ok(StatusCode::NO_CONTENT.into_response());
     }
+    tracing::info!("sending the full data back, differences: {differences}");
 
     Ok(Json(response).into_response())
 }

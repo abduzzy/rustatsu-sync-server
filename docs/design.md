@@ -33,7 +33,7 @@ server start as a warning, with its name and the app version but no values.
 |---|---|---|
 | `GET /me` | `200 {id, email, nickname}` | `401`, `429` |
 | `GET /resource/history` | `200 {history, timestamp}` | `401`, `429` |
-| `POST /resource/history` | `200` full data, or `204` if identical | `401`, `413` over 50 MB, `422` wrong JSON shape, `429` |
+| `POST /resource/history` | `200` full data, or `204` if identical | `401`, `413` over 200 MB, `422` wrong JSON shape, `429` |
 | `GET /resource/favourites` | `200 {categories, favourites, timestamp}` | `401`, `429` |
 | `POST /resource/favourites` | `200` full data, or `204` if identical | as above |
 
@@ -104,13 +104,28 @@ Under `/api/v1`, using the same login token. The app never calls these.
 
 | Request | Purpose |
 |---|---|
-| `GET /api/v1/history` | Live history, newest first; `progress` is 0–1, or `null` if unknown |
+| `GET /api/v1/history` | One page of live history, newest first; `progress` is 0–1, or `null` if unknown |
 | `DELETE /api/v1/history/{manga_id}` | Remove from history |
-| `GET /api/v1/favourites` | Live categories and favourites |
+| `GET /api/v1/favourites` | One page of live favourites, category after category; `category` picks a single one |
 | `DELETE /api/v1/favourites/{category_id}/{manga_id}` | Remove from one category |
+| `GET /api/v1/categories` | Live categories with their manga count and first three covers |
+| `GET /api/v1/stats` | Counts by reading status, month, source and author |
+| `POST /api/v1/password` | Change the password: `{current_password, new_password}` |
 | `GET /api/v1/backup` | Download a `.bk.zip` |
 | `POST /api/v1/backup/preview` | Upload a backup and get counts; writes nothing |
 | `POST /api/v1/backup/import` | Upload the backup and apply it |
+
+**Lists are paged**, 60 rows at a time: `page` counts from 1, and a page past the end becomes
+the last one. `total` counts the rows on all pages. `q` searches titles, authors and sources.
+The app's own `/resource` endpoints are not paged, because the app expects its whole library.
+
+**`nsfw=false` leaves out 18+ manga** from the lists, counts, covers and stats, along with
+categories that hold nothing else. The web app sends it when "Show 18+ manga" is off in its
+settings. That choice is kept in the browser, so it can differ between computers.
+
+`stats` takes the start of each month in `months`, because only the browser knows the reader's
+time zone. A wrong current password gets `400`, not `401`, which would sign the browser out;
+password changes are limited to 5 per minute.
 
 **IDs are JSON strings here.** Manga, tag and chapter IDs are 64-bit, while JavaScript
 numbers are exact only up to 2^53. In one captured history upload, 92,743 of 92,767 IDs
@@ -130,11 +145,12 @@ The web app uses Pinia Colada (`web/src/stores/`) to avoid loading the same data
 
 | Data | Loaded again |
 |---|---|
-| History, favourites | After 5 minutes, when the page is opened or the browser tab gets focus; and after an import |
+| Pages of history and favourites, categories, stats | After 5 minutes, when opened or when the browser tab gets focus; and after an import or a removal |
 | Manga details | After 1 hour |
 | Account name | On sign-in or a browser reload |
 
-- Removing a manga changes the loaded list instead of loading it again.
+- Categories can't be created on the web: the app numbers its own, so the numbers could clash.
+- Removing a manga loads the current page again, because the rows after it move up.
 - Leaving a page stops its unfinished download.
 - Everything is kept in memory only, and cleared at sign-in, so another person never sees it.
 - A sync from a phone can take up to 5 minutes to show. Reloading the browser page shows it at once.

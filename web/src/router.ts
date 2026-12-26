@@ -3,6 +3,14 @@ import { useAuthStore } from './stores/auth'
 
 const router = createRouter({
   history: createWebHistory(),
+  async scrollBehavior(to, from, saved) {
+    // Searching and choosing a category only change the query.
+    if (to.path === from.path && to.query.page === from.query.page) return false
+    if (!saved) return { top: 0 }
+    // The list has to be drawn before it is tall enough to scroll.
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    return saved
+  },
   routes: [
     { path: '/', redirect: '/history' },
     {
@@ -34,9 +42,24 @@ const router = createRouter({
       component: () => import('./views/FavouritesView.vue'),
     },
     {
+      path: '/categories',
+      name: 'categories',
+      component: () => import('./views/CategoriesView.vue'),
+    },
+    {
+      path: '/stats',
+      name: 'stats',
+      component: () => import('./views/StatsView.vue'),
+    },
+    {
       path: '/backup',
       name: 'backup',
       component: () => import('./views/BackupView.vue'),
+    },
+    {
+      path: '/settings',
+      name: 'settings',
+      component: () => import('./views/SettingsView.vue'),
     },
     {
       path: '/manga/:id',

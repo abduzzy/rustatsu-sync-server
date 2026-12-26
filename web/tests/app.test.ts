@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { createApp, effectScope, type App as VueApp } from 'vue'
+import { createApp, type App as VueApp } from 'vue'
 import { createPinia } from 'pinia'
 import { PiniaColada } from '@pinia/colada'
 import ui from '@nuxt/ui/vue-plugin'
@@ -18,6 +18,8 @@ const manga = {
   source: 'SAMPLE',
   nsfw: false,
 }
+
+const noFavourites = { favourites: [], page: 1, page_size: 60, total: 0, manga_count: 0 }
 
 /** Opens the real app at a path, with only the server replaced. */
 async function open(path: string, token?: string) {
@@ -69,7 +71,7 @@ afterEach(() => {
 
 test('a visitor is asked to sign in, then lands on the page they wanted', async () => {
   routes['POST /auth'] = () => json({ token: 'abc' })
-  routes['GET /api/v1/favourites'] = () => json({ categories: [], favourites: [] })
+  routes['GET /api/v1/favourites'] = () => json(noFavourites)
   const router = await open('/favourites')
   await see('Sign in')
   type('email', 'a@example.com')
@@ -143,67 +145,166 @@ const count = (key: string) => calls.filter((call) => call.key === key).length
 const HISTORY = 'GET /api/v1/history'
 const FAVOURITES = 'GET /api/v1/favourites'
 
+const historyPage = (rows: { id: string; title: string }[], page = 1, total = rows.length) => ({
+  history: rows.map((row) => ({ manga: { ...manga, ...row }, updated_at: 1, progress: null })),
+  page, page_size: 60, total,
+})
+
 function library() {
-  routes[HISTORY] = () => json({ history: [{ manga, updated_at: 1, progress: null }] })
-  routes[FAVOURITES] = () => json({ categories: [], favourites: [] })
+  routes[HISTORY] = () => json(historyPage([manga]))
+  routes[FAVOURITES] = () => json(noFavourites)
+  routes['GET /api/v1/categories'] = () => json({ categories: [] })
   routes['GET /me'] = () => json({ id: 1, email: 'a@example.com', nickname: null })
 }
 
-/** The list the history page uses. Rows aren't drawn here: nothing has a height. */
 async function openHistory() {
   const router = await open('/history', 'abc')
-  const { useHistoryStore } = await import('../src/stores/history')
-  const history = app!.runWithContext(() => effectScope(true).run(useHistoryStore)!)
-  await eventually(() => expect(history.entries.value).toHaveLength(1))
-  return { router, history }
+  await see('Clockwork Fox')
+  return router
 }
+
+const button = (text: string) =>
+  [...document.querySelectorAll('button')].find((item) => item.textContent?.trim() === text)!
 
 test('going back and forth loads each list once', async () => {
   library()
-  const { router } = await openHistory()
+  const router = await openHistory()
   await router.push('/favourites')
   await see('No favourites yet.')
   await router.push('/history')
+  await see('Clockwork Fox')
   await router.push('/favourites')
   await see('No favourites yet.')
   expect([count(HISTORY), count(FAVOURITES), count('GET /me')]).toEqual([1, 1, 1])
 })
 
-test('removing updates the loaded list, also when "already removed"', async () => {
+test('pages are links, and searching returns to the first one', async () => {
   library()
-  const { history } = await openHistory()
-  const remove = `DELETE /api/v1/history/${manga.id}`
+  routes[HISTORY] = () => json(historyPage([manga], 1, 130))
+  routes[`${HISTORY}?page=3`] = () => json(historyPage([{ id: '3', title: 'Third page' }], 3, 130))
+  routes[`${HISTORY}?q=owl+%26+fox`] = () => json(historyPage([{ id: '4', title: 'Owl & Fox' }]))
+  const router = await openHistory()
+  await see('1–60 of 130')
+  document.querySelector<HTMLAnchorElement>('a[href="/history?page=3"]')!.click()
+  await see('Third page')
+  await see('121–130 of 130')
 
-  routes[remove] = () => new Response('', { status: 500 })
-  await expect(history.remove(history.entries.value[0])).rejects.toThrow()
-  expect(history.entries.value).toHaveLength(1)
-
-  routes[remove] = () => new Response('', { status: 404 })
-  await history.remove(history.entries.value[0])
-  expect(history.entries.value).toEqual([])
-  expect(count(HISTORY)).toBe(1)
+  const search = document.querySelector<HTMLInputElement>('input[type=search]')!
+  search.value = 'owl & fox'
+  search.dispatchEvent(new Event('input', { bubbles: true }))
+  await see('Owl & Fox')
+  expect(router.currentRoute.value.query).toEqual({ q: 'owl & fox' })
+  // Never the new search with the old page, or the other way round.
+  expect(calls.map((call) => call.key).filter((key) => key.startsWith(HISTORY))).toEqual([
+    HISTORY, `${HISTORY}?page=3`, `${HISTORY}?q=owl+%26+fox`,
+  ])
 })
 
-test('removing during a reload loads again instead of keeping the old list', async () => {
+test('removing loads the page again, also when "already removed"', async () => {
   library()
-  const { history } = await openHistory()
-  const imported = { ...manga, id: '2' }
+  await openHistory()
+  const remove = `DELETE /api/v1/history/${manga.id}`
+  routes[remove] = () => new Response('Server trouble', { status: 500 })
+  document.querySelector<HTMLElement>('[aria-label^="Remove Clockwork"]')!.click()
+  await see('Remove manga?')
+  button('Remove').click()
+  await see('Server trouble')
+  expect(count(HISTORY)).toBe(1)
+
+  routes[remove] = () => new Response('', { status: 404 })
+  routes[HISTORY] = () => json(historyPage([]))
+  button('Remove').click()
+  await see('No history yet.')
+  expect(count(HISTORY)).toBe(2)
+})
+
+test('a list that was loading during a change is loaded again', async () => {
+  library()
+  await openHistory()
   const { useQueryCache } = await import('@pinia/colada')
+  const { reloadLibrary } = await import('../src/stores/cache')
   const cache = app!.runWithContext(() => useQueryCache())
-
   let answers = 0
-  routes[HISTORY] = () => {
-    answers++
-    return json({ history: [{ manga: imported, updated_at: 1, progress: null }] })
-  }
-  const { updateLoaded } = await import('../src/stores/cache')
-
-  // No waiting between these two, so the reload is still running.
+  routes[HISTORY] = () =>
+    json(historyPage([{ id: '2', title: answers++ === 0 ? 'Before' : 'After' }]))
+  // No waiting between these two, so the first is still running.
   void cache.invalidateQueries({ key: ['library'] })
-  updateLoaded<unknown[]>(cache, ['library', 'history'], () => [])
-  expect(history.entries.value).toEqual([])
-  await eventually(() => expect(history.entries.value[0]?.manga.id).toBe('2'))
+  await reloadLibrary(cache)
+  await see('After')
   expect(answers).toBe(2)
+})
+
+test('favourites are grouped by category', async () => {
+  library()
+  const category = { track: true, show_in_lib: true, covers: [] }
+  routes['GET /api/v1/categories'] = () =>
+    json({ categories: [
+      { ...category, id: '1', title: 'Reading', count: 61 },
+      { ...category, id: '2', title: 'Later', count: 1 },
+    ] })
+  const favourite = (id: string, category_id: string) => ({
+    manga: { ...manga, id, title: `Manga ${id}` }, category_id, pinned: false,
+  })
+  routes[FAVOURITES] = () =>
+    json({ favourites: [favourite('1', '1'), favourite('1', '2')], page: 1, page_size: 60, total: 62, manga_count: 61 })
+  routes[`${FAVOURITES}?category=2`] = () =>
+    json({ favourites: [favourite('5', '2')], page: 1, page_size: 60, total: 1, manga_count: 1 })
+  // This category was deleted, so all are shown.
+  const router = await open('/favourites?category=9', 'abc')
+  await see('61 manga')
+  await eventually(() =>
+    expect([...document.querySelectorAll('h2')].map((item) => item.textContent?.trim())).toEqual([
+      'Reading 61', 'Later 1',
+    ]),
+  )
+  button('Later').click()
+  await see('Manga 5')
+  expect(router.currentRoute.value.query.category).toBe('2')
+})
+
+test('hiding 18+ manga applies everywhere and is remembered', async () => {
+  library()
+  routes[`${HISTORY}?nsfw=false`] = () => json(historyPage([{ id: '2', title: 'For everyone' }]))
+  const router = await openHistory()
+  await router.push('/settings')
+  await see('Show 18+ manga')
+  document.querySelector<HTMLElement>('[role=switch]')!.click()
+  await eventually(() => expect(localStorage.getItem('rustatsu_show_nsfw')).toBe('false'))
+  await router.push('/history')
+  await see('For everyone')
+  routes[`${FAVOURITES}?nsfw=false`] = () => json(noFavourites)
+  await router.push('/favourites')
+  // Not "No favourites yet", which would look like lost data.
+  await see('18+ manga are hidden')
+  expect(count(`${FAVOURITES}?nsfw=false`)).toBe(1)
+  expect(count('GET /api/v1/categories?nsfw=false')).toBe(1)
+})
+
+test('changing the password', async () => {
+  library()
+  const router = await open('/settings', 'abc')
+  await see('Change password')
+  type('current', 'wrong')
+  type('password', 'new password')
+  type('repeated', 'other password')
+  submit()
+  await see('The two passwords are different.')
+  expect(count('POST /api/v1/password')).toBe(0)
+
+  const message = 'The current password is wrong'
+  routes['POST /api/v1/password'] = () => new Response(message, { status: 400 })
+  type('repeated', 'new password')
+  submit()
+  await see(message)
+  expect(router.currentRoute.value.path).toBe('/settings')
+
+  routes['POST /api/v1/password'] = () => new Response(null, { status: 204 })
+  type('current', 'old password')
+  submit()
+  await see('Your password was changed')
+  expect(calls.at(-1)?.body).toEqual({
+    current_password: 'old password', new_password: 'new password',
+  })
 })
 
 test('an import makes the lists load again', async () => {
@@ -215,7 +316,7 @@ test('an import makes the lists load again', async () => {
   }
   routes['POST /api/v1/backup/preview'] = () => json(result)
   routes['POST /api/v1/backup/import'] = () => json(result)
-  const { router } = await openHistory()
+  const router = await openHistory()
   await router.push('/backup')
   await see('Choose backup')
   const input = document.querySelector<HTMLInputElement>('input[type=file]')!
@@ -233,7 +334,7 @@ test('an import makes the lists load again', async () => {
 test('the next person to sign in does not get the previous library', async () => {
   library()
   routes['POST /auth'] = () => json({ token: 'other' })
-  const { router } = await openHistory()
+  const router = await openHistory()
   const { useAuthStore } = await import('../src/stores/auth')
   useAuthStore().logout()
   await router.push('/login')

@@ -1,0 +1,60 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT\n                    ranked.category_id, ranked.title, ranked.cover_url,\n                    ranked.total AS \"total!\"\n                FROM (\n                    SELECT\n                        favourites.category_id, mangas.title, mangas.cover_url,\n                        count(*) OVER (PARTITION BY favourites.category_id) AS total,\n                        row_number() OVER (\n                            PARTITION BY favourites.category_id\n                            ORDER BY favourites.sort_key, favourites.created_at DESC, mangas.id\n                        ) AS position\n                    FROM favourites\n                    INNER JOIN mangas ON mangas.id = favourites.manga_id\n                    WHERE favourites.user_id = $1\n                        AND favourites.deleted_at = 0\n                        AND ($2::bool OR (mangas.nsfw OR mangas.content_rating IS NOT DISTINCT FROM 'ADULT') IS NOT TRUE)\n                ) AS ranked\n                WHERE ranked.position <= 3\n                ORDER BY ranked.category_id, ranked.position;\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "category_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "favourites",
+            "name": "category_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "title",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "mangas",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "cover_url",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "mangas",
+            "name": "cover_url"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "total!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "62277ca51b1b3647f7be4cc9fd8c3be1ad77d076e598e1aac67be5d501c1c428"
+}

@@ -50,13 +50,15 @@ so the HTTP crate does depend on that domain type.
 
 1. CORS, request ID, tracing and compression layers run.
 2. The rate limiter runs, then the JWT middleware loads the user.
-3. The controller parses the JSON (up to 50 MB) and converts it to usecase input,
+3. The controller parses the JSON (up to 200 MB) and converts it to usecase input,
    removing duplicate manga and tags.
 4. The usecase calls the sync repository, which writes everything in one transaction:
    manga, tags, manga–tag links, then categories and favourites (or history), then the
    user's sync time. Deadlocks and serialization failures are retried, up to 4 attempts.
 5. The controller reads the user's full data back. It answers `204` if that matches the
-   request and `200` with the full data otherwise.
+   request and `200` with the full data otherwise. Text that was shortened to fit its
+   column counts as matching. A `200` logs which fields differed and how often, never
+   their values.
 
 ## Web app
 

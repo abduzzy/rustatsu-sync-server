@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT btrim(mangas.author) AS \"name!\", count(*) AS \"count!\"\n                FROM history\n                INNER JOIN mangas ON mangas.id = history.manga_id\n                WHERE history.user_id = $1 AND history.deleted_at = 0\n                    AND ($2::bool OR (mangas.nsfw OR mangas.content_rating IS NOT DISTINCT FROM 'ADULT') IS NOT TRUE)\n                    AND btrim(mangas.author) <> ''\n                GROUP BY 1\n                ORDER BY 2 DESC, 1\n                LIMIT 30;\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "927eddfe47398b4237fe05fa9b0404f5385610b41be6db928ef8b890695ff39f"
+}

@@ -56,6 +56,8 @@ impl Error {
                 ApplicationError::RegisterIsForbidden | ApplicationError::Unauthorized => {
                     StatusCode::UNAUTHORIZED
                 }
+                // Not 401: the web app would take that as signed out.
+                ApplicationError::WrongCurrentPassword => StatusCode::BAD_REQUEST,
                 ApplicationError::ResourceNotFound(_) => StatusCode::NOT_FOUND,
             },
             Error::ResourceNotFound(_) => StatusCode::NOT_FOUND,
@@ -76,6 +78,9 @@ impl Error {
             | Error::ApplicationError(ApplicationError::DomainError(
                 DomainError::Conflict(message) | DomainError::InvalidBackup(message),
             )) => message.clone(),
+            Error::ApplicationError(ApplicationError::WrongCurrentPassword) => {
+                "The current password is wrong".to_string()
+            }
             // The same text for both, so it doesn't reveal which emails exist.
             Error::ApplicationError(
                 ApplicationError::RegisterIsForbidden

@@ -16,11 +16,26 @@ export interface HistoryEntry {
   progress: number | null
 }
 
+interface Page {
+  /** From 1. */
+  page: number
+  page_size: number
+  /** Rows on all pages together. */
+  total: number
+}
+
+export interface HistoryPage extends Page {
+  history: HistoryEntry[]
+}
+
 export interface Category {
   id: string
   title: string
   track: boolean
   show_in_lib: boolean
+  count: number
+  /** The first three manga. */
+  covers: { title: string; cover_url: string }[]
 }
 
 export interface Favourite {
@@ -29,9 +44,24 @@ export interface Favourite {
   pinned: boolean
 }
 
-export interface FavouritesResponse {
-  categories: Category[]
+export interface FavouritesPage extends Page {
   favourites: Favourite[]
+  /** Lower than `total` when a manga is in several categories. */
+  manga_count: number
+}
+
+export interface NamedCount {
+  name: string
+  count: number
+}
+
+export interface LibraryStats {
+  favourite_manga: number
+  status: { finished: number; reading: number; opened: number; unknown: number }
+  /** In the order of the months that were asked for. */
+  months: number[]
+  sources: NamedCount[]
+  authors: NamedCount[]
 }
 
 /**

@@ -1,59 +1,36 @@
-import { computed } from 'vue'
+import { toValue, type MaybeRefOrGetter } from 'vue'
 import { useQuery, useQueryCache } from '@pinia/colada'
-import { fetchFavourites, removeFavourite } from '../api/library'
-import type { Category, Favourite, FavouritesResponse } from '../types'
-import { LIBRARY_FRESH_MS, LIBRARY_KEY, updateLoaded } from './cache'
+import { fetchCategories, fetchFavourites, removeFavourite } from '../api/library'
+import type { Favourite, FavouritesPage } from '../types'
+import { LIBRARY_FRESH_MS, LIBRARY_KEY, reloadLibrary } from './cache'
 import { removeOnce } from './removeOnce'
+import { showNsfw } from './settings'
 
-const FAVOURITES_KEY = [...LIBRARY_KEY, 'favourites']
-
-export interface FavouriteSection {
-  category: Category
-  favourites: Favourite[]
-}
-
-export function useFavouritesStore() {
-  const cache = useQueryCache()
-  const { data, error, isPending } = useQuery({
-    key: FAVOURITES_KEY,
-    query: ({ signal }) => fetchFavourites(signal),
+export function useCategories() {
+  return useQuery({
+    key: () => [...LIBRARY_KEY, 'categories', { showNsfw: showNsfw.value }],
+    query: ({ signal }) => fetchCategories(showNsfw.value, signal),
     staleTime: LIBRARY_FRESH_MS,
   })
+}
 
-  // The server sends both lists in display order.
-  const sections = computed<FavouriteSection[]>(() => {
-    const byCategory = new Map<string, Favourite[]>()
-    for (const favourite of data.value?.favourites ?? []) {
-      const group = byCategory.get(favourite.category_id)
-      if (group) group.push(favourite)
-      else byCategory.set(favourite.category_id, [favourite])
-    }
-    return (data.value?.categories ?? []).map((category) => ({
-      category,
-      favourites: byCategory.get(category.id) ?? [],
-    }))
+export function useFavourites(
+  options: MaybeRefOrGetter<{ page: number; search: string; category: string }>,
+) {
+  const cache = useQueryCache()
+  const all = () => ({ ...toValue(options), showNsfw: showNsfw.value })
+  const query = useQuery({
+    key: () => [...LIBRARY_KEY, 'favourites', all()],
+    query: ({ signal }) => fetchFavourites(all(), signal),
+    staleTime: LIBRARY_FRESH_MS,
+    // Keep the current page on screen until the next one is here.
+    placeholderData: (previous: FavouritesPage | undefined) => previous,
   })
 
-  function categoryTitle(favourite: Favourite): string {
-    return (
-      data.value?.categories.find((item) => item.id === favourite.category_id)
-        ?.title ?? ''
-    )
-  }
-
   async function remove(favourite: Favourite): Promise<void> {
-    await removeOnce(() =>
-      removeFavourite(favourite.category_id, favourite.manga.id),
-    )
-    updateLoaded<FavouritesResponse>(cache, FAVOURITES_KEY, (loaded) => ({
-      ...loaded,
-      favourites: loaded.favourites.filter(
-        (item) =>
-          item.manga.id !== favourite.manga.id ||
-          item.category_id !== favourite.category_id,
-      ),
-    }))
+    await removeOnce(() => removeFavourite(favourite.category_id, favourite.manga.id))
+    await reloadLibrary(cache)
   }
 
-  return { sections, error, isPending, categoryTitle, remove }
+  return { ...query, remove }
 }

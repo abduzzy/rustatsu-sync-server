@@ -130,6 +130,9 @@ async fn should_require_login() {
         ("DELETE", "/api/v1/history/1"),
         ("GET", "/api/v1/favourites"),
         ("DELETE", "/api/v1/favourites/1/1"),
+        ("GET", "/api/v1/categories"),
+        ("GET", "/api/v1/stats"),
+        ("POST", "/api/v1/password"),
         ("GET", "/api/v1/backup"),
         ("POST", "/api/v1/backup/preview"),
         ("POST", "/api/v1/backup/import"),
@@ -152,7 +155,7 @@ async fn should_list_live_rows_with_exact_ids() {
     assert_eq!(rows[0]["progress"], Value::Null);
     assert_eq!(rows[1]["progress"], 1.0);
 
-    let body = get(&test_state, "/api/v1/favourites", &token).await;
+    let body = get(&test_state, "/api/v1/categories", &token).await;
     let titles: Vec<&str> = body["categories"]
         .as_array()
         .unwrap()
@@ -160,6 +163,10 @@ async fn should_list_live_rows_with_exact_ids() {
         .map(|category| category["title"].as_str().unwrap())
         .collect();
     assert_eq!(titles, ["First", "Second"]);
+    assert_eq!(body["categories"][0]["count"], 2);
+    assert_eq!(body["categories"][0]["covers"].as_array().unwrap().len(), 2);
+
+    let body = get(&test_state, "/api/v1/favourites", &token).await;
     // The one in the deleted category isn't shown.
     assert_eq!(body["favourites"].as_array().unwrap().len(), 3);
 
@@ -313,6 +320,222 @@ async fn should_explain_why_a_file_is_rejected() {
         let (status, _) = send(&test_state, "POST", uri, &token, too_large).await;
         assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
     }
+
+    test_state.cleanup().await;
+}
+
+#[tokio::test]
+async fn should_page_search_and_hide_nsfw() {
+    let mut test_state = TestState::new(true).await;
+    let (_, token) = test_state.generate_jwt_with_user().await;
+
+    // 130 manga: every tenth is for adults, marked in either of the two ways.
+    let mut upload = history(&(1..=130).map(|id| (id, id, 0.5)).collect::<Vec<_>>());
+    for row in upload["history"].as_array_mut().unwrap() {
+        let id = row["manga_id"].as_i64().unwrap();
+        if id % 20 == 0 {
+            row["manga"]["nsfw"] = json!(true);
+        } else if id % 10 == 0 {
+            row["manga"]["content_rating"] = json!("ADULT");
+        }
+    }
+    upload["history"][6]["manga"]["author"] = json!("50% Ünique_Name");
+    upload["history"][7]["manga"]["source"] = json!("MANGA_READER");
+    let (status, _) = test_state
+        .post_json("/resource/history", Some(&token), &upload)
+        .await;
+    assert!(status.is_success());
+
+    let page = async |query: &str| {
+        let body = get(&test_state, &format!("/api/v1/history?{query}"), &token).await;
+        let ids: Vec<i64> = body["history"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| row["manga"]["id"].as_str().unwrap().parse().unwrap())
+            .collect();
+        (
+            body["page"].as_i64().unwrap(),
+            body["total"].as_i64().unwrap(),
+            ids,
+        )
+    };
+
+    // The pages together hold every row once, newest first.
+    let mut all = Vec::new();
+    for number in 1..=3 {
+        let (current, total, ids) = page(&format!("page={number}")).await;
+        assert_eq!((current, total), (number, 130));
+        all.extend(ids);
+    }
+    assert_eq!(all, (1..=130).rev().collect::<Vec<_>>());
+    let (current, _, ids) = page("page=99").await;
+    assert_eq!((current, ids.len()), (3, 10), "too far shows the last page");
+
+    let (_, total, ids) = page("nsfw=false").await;
+    assert_eq!((total, ids.len()), (117, 60));
+    assert!(ids.iter().all(|id| id % 10 != 0));
+
+    assert_eq!(page("q=%20Manga%2013%20").await.2, [130, 13]);
+    assert_eq!(page("q=manga%2013&nsfw=false").await.2, [13]);
+    assert_eq!(page("q=manga%20reader").await.2, [8]);
+    // `%` and `_` are ordinary characters.
+    assert_eq!(page("q=50%25%20%C3%BCnique_").await.2, [7]);
+    assert_eq!(page("q=%25").await.2, [7]);
+    assert_eq!(page("q=%00").await.1, 130);
+
+    test_state.cleanup().await;
+}
+
+#[tokio::test]
+async fn should_page_favourites_by_category() {
+    let mut test_state = TestState::new(true).await;
+    let (_, token) = test_state.generate_jwt_with_user().await;
+    // Category 2 comes before category 1.
+    let mut rows: Vec<(i64, i64)> = (1..=59).map(|id| (2, id)).collect();
+    rows.extend([(1, 1), (1, 2), (1, 100), (3, 3)]);
+    let mut upload = favourites(&rows);
+    upload["favourites"][0]["manga"]["nsfw"] = json!(true);
+    upload["favourites"][59]["manga"]["nsfw"] = json!(true);
+    let (status, _) = test_state
+        .post_json("/resource/favourites", Some(&token), &upload)
+        .await;
+    assert!(status.is_success());
+
+    let list = async |query: &str| {
+        let body = get(&test_state, &format!("/api/v1/favourites?{query}"), &token).await;
+        let categories: Vec<String> = body["favourites"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| row["category_id"].as_str().unwrap().to_string())
+            .collect();
+        (
+            body["total"].as_i64().unwrap(),
+            body["manga_count"].as_i64().unwrap(),
+            categories,
+        )
+    };
+
+    let (total, manga, first) = list("").await;
+    assert_eq!((total, manga, first.len()), (62, 60, 60));
+    assert_eq!((first[58].as_str(), first[59].as_str()), ("2", "1"));
+    assert_eq!(list("page=2").await.2, ["1", "1"]);
+    assert_eq!(list("category=1").await, (3, 3, vec!["1".to_string(); 3]));
+    assert_eq!(list("category=1&nsfw=false").await.0, 2);
+    assert_eq!(list("category=3").await.0, 0, "a deleted category");
+
+    let body = get(&test_state, "/api/v1/categories?nsfw=false", &token).await;
+    assert_eq!(body["categories"][0]["count"], 58);
+    assert_eq!(body["categories"][0]["covers"].as_array().unwrap().len(), 3);
+    assert_eq!(body["categories"].as_array().unwrap().len(), 2);
+
+    // A category with only hidden manga is hidden; an empty one isn't.
+    let mut upload = favourites(&[(1, 200)]);
+    upload["favourites"][0]["manga"]["nsfw"] = json!(true);
+    let other = other_user(&test_state).await;
+    let (status, _) = test_state
+        .post_json("/resource/favourites", Some(&other), &upload)
+        .await;
+    assert!(status.is_success());
+    let body = get(&test_state, "/api/v1/categories?nsfw=false", &other).await;
+    assert_eq!(body["categories"].as_array().unwrap().len(), 1);
+    assert_eq!(body["categories"][0]["title"], "First");
+
+    test_state.cleanup().await;
+}
+
+#[tokio::test]
+async fn should_count_stats() {
+    let mut test_state = TestState::new(true).await;
+    let (_, token) = test_state.generate_jwt_with_user().await;
+    // The same limits as rounding to whole percents: 0.4% is 0%, 99.5% is 100%.
+    let mut upload = history(&[
+        (1, 99, 0.004),
+        (2, 100, 0.005),
+        (3, 199, 0.994),
+        (4, 200, 0.995),
+        (5, 300, 1.0),
+        (6, 301, -1.0),
+        (7, 302, 0.0),
+    ]);
+    for (index, author) in [(0, " Ann "), (1, "Ann"), (2, "Bob"), (3, " ")] {
+        upload["history"][index]["manga"]["author"] = json!(author);
+    }
+    upload["history"][6]["manga"]["nsfw"] = json!(true);
+    upload["history"][6]["manga"]["source"] = json!("OTHER");
+    let (status, _) = test_state
+        .post_json("/resource/history", Some(&token), &upload)
+        .await;
+    assert!(status.is_success());
+
+    let stats = get(&test_state, "/api/v1/stats?months=100,200,300", &token).await;
+    assert_eq!(
+        stats,
+        json!({
+            "favourite_manga": 0,
+            "status": {"finished": 2, "reading": 2, "opened": 2, "unknown": 1},
+            "months": [2, 1, 3],
+            "sources": [{"name": "TEST", "count": 6}, {"name": "OTHER", "count": 1}],
+            "authors": [{"name": "Ann", "count": 2}, {"name": "Bob", "count": 1}],
+        })
+    );
+    let stats = get(&test_state, "/api/v1/stats?nsfw=false", &token).await;
+    assert_eq!(stats["status"]["opened"], 1);
+    assert_eq!(stats["months"], json!([]));
+    assert_eq!(stats["sources"].as_array().unwrap().len(), 1);
+
+    let uri = "/api/v1/stats?months=yesterday";
+    let (status, _) = send(&test_state, "GET", uri, &token, vec![]).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    test_state.cleanup().await;
+}
+
+#[tokio::test]
+async fn should_change_the_password_only_with_the_current_one() {
+    let mut test_state = TestState::new(true).await;
+    let token = other_user(&test_state).await;
+    let change = async |current: &str, new: &str| {
+        test_state
+            .post_json(
+                "/api/v1/password",
+                Some(&token),
+                &json!({"current_password": current, "new_password": new}),
+            )
+            .await
+    };
+    let login = async |password: &str| {
+        test_state
+            .app_state
+            .auth_service
+            .login_or_create(UserInput {
+                email: "other@email.com".to_string(),
+                password: password.into(),
+                nickname: None,
+            })
+            .await
+            .is_ok()
+    };
+
+    let (status, body) = change("wrong password", "new password").await;
+    assert_eq!(
+        status,
+        StatusCode::BAD_REQUEST,
+        "401 would sign the browser out"
+    );
+    assert_eq!(body, "The current password is wrong");
+    for bad in ["short", &"a".repeat(33)] {
+        assert_eq!(change("password", bad).await.0, StatusCode::BAD_REQUEST);
+    }
+    assert!(login("password").await, "nothing changed so far");
+
+    assert_eq!(
+        change("password", "new password").await.0,
+        StatusCode::NO_CONTENT
+    );
+    assert!(login("new password").await);
+    assert!(!login("password").await);
 
     test_state.cleanup().await;
 }

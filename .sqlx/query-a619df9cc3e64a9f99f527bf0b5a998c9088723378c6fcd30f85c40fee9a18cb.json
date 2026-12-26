@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                    SELECT\n                        width_bucket(history.updated_at, $3::bigint[]) AS \"month!\",\n                        count(*) AS \"count!\"\n                    FROM history\n                    INNER JOIN mangas ON mangas.id = history.manga_id\n                    WHERE history.user_id = $1 AND history.deleted_at = 0\n                        AND ($2::bool OR (mangas.nsfw OR mangas.content_rating IS NOT DISTINCT FROM 'ADULT') IS NOT TRUE)\n                    GROUP BY 1;\n                ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "month!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bool",
+        "Int8Array"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "a619df9cc3e64a9f99f527bf0b5a998c9088723378c6fcd30f85c40fee9a18cb"
+}

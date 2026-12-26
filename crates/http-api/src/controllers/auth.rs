@@ -6,7 +6,7 @@ use secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Serialize};
 use validator::{Validate, ValidateEmail, ValidateLength, ValidationError, ValidationErrors};
 
-use crate::{error::Error, state::SharedAppState};
+use crate::{dto::body::JsonBody, error::Error, state::SharedAppState};
 
 #[derive(Deserialize)]
 pub struct AuthRequest {
@@ -58,7 +58,7 @@ pub struct AuthResponse {
 #[tracing::instrument(name = "request::auth", skip_all)]
 pub async fn store(
     State(app_state): State<SharedAppState>,
-    Json(request): Json<AuthRequest>,
+    JsonBody(request): JsonBody<AuthRequest>,
 ) -> Result<Json<AuthResponse>, Error> {
     request.validate().map_err(Error::Validation)?;
 

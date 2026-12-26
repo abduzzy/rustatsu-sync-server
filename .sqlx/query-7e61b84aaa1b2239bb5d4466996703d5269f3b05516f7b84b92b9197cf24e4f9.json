@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n                SELECT\n                    favourites.category_id, favourites.pinned,\n                    mangas.id, mangas.title, mangas.author, mangas.source, mangas.cover_url,\n                    (mangas.nsfw OR mangas.content_rating IS NOT DISTINCT FROM 'ADULT') AS \"nsfw!\"\n                FROM favourites\n                INNER JOIN mangas ON mangas.id = favourites.manga_id\n                INNER JOIN categories\n                    ON categories.id = favourites.category_id\n                    AND categories.user_id = favourites.user_id\n                WHERE favourites.user_id = $1\n                    AND favourites.deleted_at = 0\n                    AND categories.deleted_at = 0\n                ORDER BY favourites.sort_key, favourites.created_at DESC, mangas.id;\n            ",
+  "query": "\n                SELECT\n                    favourites.category_id, favourites.pinned,\n                    mangas.id, mangas.title, mangas.author, mangas.source, mangas.cover_url,\n                    (mangas.nsfw OR mangas.content_rating IS NOT DISTINCT FROM 'ADULT') AS \"nsfw!\"\n                FROM favourites\n                INNER JOIN mangas ON mangas.id = favourites.manga_id\n                INNER JOIN categories\n                    ON categories.id = favourites.category_id\n                    AND categories.user_id = favourites.user_id\n                WHERE favourites.user_id = $1\n                    AND favourites.deleted_at = 0\n                    AND categories.deleted_at = 0\n                    AND ($2::bigint IS NULL OR categories.id = $2)\n                    AND ($3::bool OR (mangas.nsfw OR mangas.content_rating IS NOT DISTINCT FROM 'ADULT') IS NOT TRUE)\n                    AND (\n                        $4::text = ''\n                        OR position(lower($4) IN lower(concat_ws(\n                            chr(10), mangas.title, mangas.author, replace(mangas.source, '_', ' ')\n                        ))) > 0\n                    )\n                ORDER BY\n                    categories.sort_key, categories.id,\n                    favourites.sort_key, favourites.created_at DESC, mangas.id\n                LIMIT $5 OFFSET $6;\n            ",
   "describe": {
     "columns": [
       {
@@ -89,6 +89,11 @@
     ],
     "parameters": {
       "Left": [
+        "Int8",
+        "Int8",
+        "Bool",
+        "Text",
+        "Int8",
         "Int8"
       ]
     },
@@ -103,5 +108,5 @@
       null
     ]
   },
-  "hash": "021c87642f0e782b807dc108d378535e5c3558443e49143f9cd35c3cbabcaaa9"
+  "hash": "7e61b84aaa1b2239bb5d4466996703d5269f3b05516f7b84b92b9197cf24e4f9"
 }

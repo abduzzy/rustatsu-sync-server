@@ -1,2 +1,35 @@
 @import "tailwindcss";
 @import "@nuxt/ui";
+
+/* Black and white, like the logo, so that the covers bring the colour. */
+:root {
+  --ui-primary: var(--ui-color-neutral-900);
+  --ui-radius: 0.5rem;
+  --ui-container: 76rem;
+}
+.dark {
+  --ui-primary: var(--ui-color-neutral-100);
+}
+
+/* Actions on a manga stay out of the way until they are pointed at or reached
+   with the keyboard. Touch screens can't point, so there they always show. */
+.reveal {
+  transition: opacity 0.15s;
+}
+@media (hover: hover) {
+  .group:not(:hover, :focus-within) .reveal {
+    opacity: 0;
+  }
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* The browser's own is bright blue. */
+input[type='search']::-webkit-search-cancel-button {
+  filter: grayscale(1);
+}
