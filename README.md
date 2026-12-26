@@ -1,9 +1,13 @@
 # Rustatsu Sync Server
 
-A Rust-based port of the Kotatsu sync server, originally written in Kotlin.
-This project serves as a personal deep dive into the Axum framework and the Rust ecosystem, with implementing Clean Architecture principles.
+A self-hosted sync server for the [Kotatsu-Redo](https://github.com/Kotatsu-Redo/Kotatsu-Redo) Android
+manga reader, with a web app for your history and favourites. It is a Rust and PostgreSQL port of
+the Kotlin [kotatsu-syncserver](https://github.com/KotatsuApp/kotatsu-syncserver), and also a
+personal project for learning Axum and the Rust ecosystem.
 
-- kotatsu-syncserver: [https://github.com/KotatsuApp/kotatsu-syncserver](https://github.com/KotatsuApp/kotatsu-syncserver)
+- Works with the app as it is: enter your server's address in the app's sync settings.
+- One program and a PostgreSQL database. The web app is built in.
+- Sync uploads up to 200 MB, for large libraries.
 
 ## Documentation
 
@@ -21,19 +25,19 @@ server.
   - `rustatsu-core`: domain, application (usecases + inbound ports) and infrastructure (PostgreSQL adapters, security, mailer)
   - `rustatsu-http-api`: Axum web layer (controllers, middlewares, DTOs); binary `rustatsu-sync`
 
-## Changes
+## Differences from the Kotlin server
 
 > [!WARNING]
-> Incompatible with the original Kotatsu configuration.
+> The configuration isn't compatible with the original server, and there is no tool to move its MySQL data here.
 
-1. Database migration: switched to PostgreSQL (Kotatsu uses MySQL/MariadB).
-2. Security update: ~~user password are hashed using Argon2id (Kotatsu uses MD5)~~.
-3. Performance optimization: refactored the manga saving logic to reduce database overhead.
-   Used HashMaps and HashSets to deduplicate data before execution, the system significantly reduces query usage and improves overall query time.
-4. Secret handling: no secrets are committed to the repository. `APPLICATION__HMAC_SECRET` and
-   `JWT__SECRET` are **required** — the server refuses to start with an empty value.
-5. Configuration: a single `configuration/config.yaml` provides defaults; all secrets and
-   environment-specific values are supplied via environment variables.
+- PostgreSQL instead of MySQL/MariaDB.
+- A web app, with import and export of the app's backup files.
+- Fewer database queries for each sync.
+- No built-in secrets: the server doesn't start until you set `APPLICATION__HMAC_SECRET` and
+  `JWT__SECRET`.
+- New passwords are 8 to 32 characters.
+
+The [API differences](docs/design.md#differences-from-kotlin-that-are-deliberate) are in the docs.
 
 ## Usage
 
@@ -96,7 +100,7 @@ services:
       #
       # Behind a reverse proxy, set its address so rate limits work per person.
       # - APPLICATION__TRUSTED_PROXIES=172.16.0.0/12
-      - RUST_LOG=info
+      - RUST_LOG=warn
     restart: always
     depends_on:
       - postgresql
@@ -146,10 +150,8 @@ environment-specific values are supplied via environment variables using
 | `CORS__ALLOWED_ORIGINS` | Allowed CORS origins, separated by commas. The built-in web app doesn't need this | `https://rustatsu.abdusy.dev` |
 | `RUST_LOG` | Logging level (`error`, `warn`, `info`, `debug`) | `warn` |
 
-> **C1**: `APPLICATION__HMAC_SECRET` and `JWT__SECRET` are mandatory. The server
-> aborts at startup when they are empty.
-> **C3**: the `log` mailer is the default — it logs `to` + `subject` only (never
-> the body). Use `MAILER__PROVIDER=smtp` in production with a real SMTP provider.
+The `log` mailer only writes the recipient and subject to the log, so nobody receives a password
+reset email. Set `MAILER__PROVIDER=smtp` and the other `MAILER__*` values to send real ones.
 
 ### Project layout
 
