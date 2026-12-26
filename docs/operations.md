@@ -36,9 +36,9 @@ it uses the copy in the source folder it was built from.
 
 ## Upgrading from an older version
 
-This covers v1.0.6 and the 2.0.x tags. Upgrading a copy of a database was tested from v1.0.6
-and from the server as it was just before these changes; history, favourites and logins were
-kept. Changes that affect the owner:
+This covers updating to 3.0.0 from v1.0.6 or any 2.0.x version. It was tested with a database from
+v1.0.6 and one from the published v2.0.9 image: history, favourites and logins were kept.
+Changes that affect the owner:
 
 | Before | Now |
 |---|---|

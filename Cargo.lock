@@ -1876,7 +1876,7 @@ dependencies = [
 
 [[package]]
 name = "rustatsu-core"
-version = "2.0.10"
+version = "3.0.0"
 dependencies = [
  "anyhow",
  "argon2",
@@ -1908,7 +1908,7 @@ dependencies = [
 
 [[package]]
 name = "rustatsu-http-api"
-version = "2.0.10"
+version = "3.0.0"
 dependencies = [
  "anyhow",
  "axum",

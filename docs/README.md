@@ -8,6 +8,7 @@
 | [backup-format.md](backup-format.md) | The app's `.bk.zip` format and the import/export rules |
 | [operations.md](operations.md) | Configuration, upgrading, backup, rollback, development |
 | [gap-analysis.md](gap-analysis.md) | Differences from the Kotlin server and known defects |
+| [releases/](releases/v3.0.0.md) | Release notes |
 | [adr/](adr/) | Decisions and the reasons behind them |
 | [archive/](archive/README.md) | Superseded plans and reviews |
 
