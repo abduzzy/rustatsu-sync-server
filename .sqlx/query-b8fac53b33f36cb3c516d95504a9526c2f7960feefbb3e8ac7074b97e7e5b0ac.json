@@ -1,0 +1,125 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT\n                    favourites.category_id, favourites.pinned,\n                    mangas.id, mangas.title, mangas.author, mangas.source, mangas.cover_url,\n                    mangas.state,\n                    (mangas.nsfw OR mangas.content_rating IS NOT DISTINCT FROM 'ADULT') AS \"nsfw!\"\n                FROM favourites\n                INNER JOIN mangas ON mangas.id = favourites.manga_id\n                INNER JOIN categories\n                    ON categories.id = favourites.category_id\n                    AND categories.user_id = favourites.user_id\n                WHERE favourites.user_id = $1\n                    AND favourites.deleted_at = 0\n                    AND categories.deleted_at = 0\n                    AND ($2::bigint IS NULL OR categories.id = $2)\n                    AND ($3::bool OR (mangas.nsfw OR mangas.content_rating IS NOT DISTINCT FROM 'ADULT') IS NOT TRUE)\n                    AND (\n                        $4::text = ''\n                        OR position(lower($4) IN lower(concat_ws(\n                            chr(10), mangas.title, mangas.author, replace(mangas.source, '_', ' ')\n                        ))) > 0\n                    )\n                    AND (\n                        NOT $7::bool\n                        OR NOT EXISTS (\n                            SELECT 1\n                            FROM history\n                            WHERE history.user_id = favourites.user_id\n                                AND history.manga_id = favourites.manga_id\n                                AND history.deleted_at = 0\n                        )\n                    )\n                ORDER BY\n                    categories.sort_key, categories.id,\n                    favourites.sort_key, favourites.created_at DESC, mangas.id\n                LIMIT $5 OFFSET $6;\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "category_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "favourites",
+            "name": "category_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "pinned",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "favourites",
+            "name": "pinned"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "mangas",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "title",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "mangas",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "author",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "mangas",
+            "name": "author"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "source",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "mangas",
+            "name": "source"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "cover_url",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "mangas",
+            "name": "cover_url"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "state",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "mangas",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "nsfw!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Bool",
+        "Text",
+        "Int8",
+        "Int8",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      null
+    ]
+  },
+  "hash": "b8fac53b33f36cb3c516d95504a9526c2f7960feefbb3e8ac7074b97e7e5b0ac"
+}

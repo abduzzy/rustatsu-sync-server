@@ -3,10 +3,12 @@ import { computed } from 'vue'
 import { useQuery } from '@pinia/colada'
 import { useRoute, useRouter } from 'vue-router'
 import { ApiError } from '../api/client'
+import { fetchReading } from '../api/library'
 import { fetchManga } from '../api/manga'
 import EmptyState from '../components/EmptyState.vue'
 import MangaCover from '../components/MangaCover.vue'
-import { formatName, formatRating } from '../utils/format'
+import { LIBRARY_FRESH_MS, LIBRARY_KEY } from '../stores/cache'
+import { formatName, formatProgress, formatRating, formatRelativeTime, formatState } from '../utils/format'
 
 const route = useRoute()
 const router = useRouter()
@@ -17,6 +19,22 @@ const { data: manga, error, isPending } = useQuery({
   // These details hardly ever change.
   staleTime: 60 * 60_000,
   gcTime: 60 * 60_000,
+})
+
+// Part of the library, so an import or a removal loads it again.
+const { data: reading, error: readingError } = useQuery({
+  key: () => [...LIBRARY_KEY, 'manga', String(route.params.id)],
+  query: ({ signal }) => fetchReading(String(route.params.id), signal),
+  staleTime: LIBRARY_FRESH_MS,
+})
+const readingFacts = computed(() => {
+  const history = reading.value?.history
+  if (!history) return []
+  return [
+    { label: 'Progress', value: formatProgress(history.progress, history.chapters), time: 0 },
+    { label: 'First read', value: formatRelativeTime(history.first_read_at), time: history.first_read_at },
+    { label: 'Last read', value: formatRelativeTime(history.last_read_at), time: history.last_read_at },
+  ]
 })
 
 const errorMessage = computed(() => {
@@ -36,7 +54,7 @@ const facts = computed(() =>
   manga.value
     ? [
         { label: 'Rating', value: formatRating(manga.value.rating) },
-        { label: 'Status', value: manga.value.state && formatName(manga.value.state) },
+        { label: 'Status', value: manga.value.state && formatState(manga.value.state) },
         { label: 'Source', value: formatName(manga.value.source) },
       ].filter((fact) => fact.value)
     : [],
@@ -101,6 +119,36 @@ function goBack() {
               <dd class="font-medium tabular-nums text-highlighted">{{ fact.value }}</dd>
             </div>
           </dl>
+
+          <section v-if="reading || readingError" class="space-y-3 rounded-xl bg-elevated/60 p-4">
+            <h2 class="font-semibold text-highlighted">Your reading</h2>
+            <p v-if="!reading" class="text-sm text-muted">Failed to load your progress.</p>
+            <template v-else>
+              <dl v-if="reading.history" class="flex flex-wrap gap-x-10 gap-y-3">
+                <div v-for="fact in readingFacts" :key="fact.label">
+                  <dt class="text-sm text-muted">{{ fact.label }}</dt>
+                  <dd
+                    class="font-medium tabular-nums text-highlighted"
+                    :title="fact.time ? new Date(fact.time).toLocaleString() : undefined"
+                  >
+                    {{ fact.value }}
+                  </dd>
+                </div>
+              </dl>
+              <p v-else class="text-sm text-muted">
+                {{ reading.categories.length > 0 ? 'Not started yet.' : 'Not in your library.' }}
+              </p>
+              <p v-if="reading.categories.length > 0" class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                <span class="text-muted">Favourite in</span>
+                <RouterLink
+                  v-for="category in reading.categories"
+                  :key="category.id"
+                  :to="{ path: '/favourites', query: { category: category.id } }"
+                  class="text-default underline"
+                >{{ category.title }}</RouterLink>
+              </p>
+            </template>
+          </section>
 
           <ul v-if="manga.tags.length > 0" class="flex flex-wrap gap-2" aria-label="Tags">
             <li

@@ -104,12 +104,13 @@ Under `/api/v1`, using the same login token. The app never calls these.
 
 | Request | Purpose |
 |---|---|
-| `GET /api/v1/history` | One page of live history, newest first; `progress` is 0–1, or `null` if unknown |
+| `GET /api/v1/history` | One page of live history, newest first; `progress` is 0–1 and `chapters` the manga's total, or `null` if unknown. `tag` keeps one tag, in any letter case |
 | `DELETE /api/v1/history/{manga_id}` | Remove from history |
-| `GET /api/v1/favourites` | One page of live favourites, category after category; `category` picks a single one |
+| `GET /api/v1/favourites` | One page of live favourites, category after category; `category` picks a single one, and `unread=true` those not in the history |
 | `DELETE /api/v1/favourites/{category_id}/{manga_id}` | Remove from one category |
 | `GET /api/v1/categories` | Live categories with their manga count and first three covers |
-| `GET /api/v1/stats` | Counts by reading status, month, source and author |
+| `GET /api/v1/manga/{manga_id}` | The reader's own progress, first and last read, and categories; empty if not in the library |
+| `GET /api/v1/stats` | Counts by reading status, month, source, author and tag, favourites not in the history, and when the app last synced each list (`history_synced_at`, `favourites_synced_at`) |
 | `POST /api/v1/password` | Change the password: `{current_password, new_password}` |
 | `GET /api/v1/backup` | Download a `.bk.zip` |
 | `POST /api/v1/backup/preview` | Upload a backup and get counts; writes nothing |
@@ -126,6 +127,10 @@ settings. That choice is kept in the browser, so it can differ between computers
 `stats` takes the start of each month in `months`, because only the browser knows the reader's
 time zone. A wrong current password gets `400`, not `401`, which would sign the browser out;
 password changes are limited to 5 per minute.
+
+**"Not started" means not in the live history**, so a manga removed from the history counts again.
+Tags are matched by name in any letter case, because each source gives the same tag its own ID.
+`state` and `chapters` are as old as the phone's last upload of that manga.
 
 **IDs are JSON strings here.** Manga, tag and chapter IDs are 64-bit, while JavaScript
 numbers are exact only up to 2^53. In one captured history upload, 92,743 of 92,767 IDs
@@ -145,7 +150,7 @@ The web app uses Pinia Colada (`web/src/stores/`) to avoid loading the same data
 
 | Data | Loaded again |
 |---|---|
-| Pages of history and favourites, categories, stats | After 5 minutes, when opened or when the browser tab gets focus; and after an import or a removal |
+| Pages of history and favourites, categories, stats, your reading of a manga | After 5 minutes, when opened or when the browser tab gets focus; and after an import or a removal |
 | Manga details | After 1 hour |
 | Account name | On sign-in or a browser reload |
 

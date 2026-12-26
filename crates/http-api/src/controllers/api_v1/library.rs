@@ -6,11 +6,11 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use rustatsu_core::application::library::model::LibraryFilter;
+use rustatsu_core::application::library::model::{FavouriteScope, LibraryFilter};
 use serde::Deserialize;
 
 use crate::{
-    dto::api_v1::{CategoryList, FavouriteList, HistoryList, Stats},
+    dto::api_v1::{CategoryList, FavouriteList, HistoryList, Reading, Stats},
     error::Error,
     model::User,
     state::SharedAppState,
@@ -28,12 +28,26 @@ fn first() -> i64 {
 }
 
 #[derive(Deserialize)]
-pub struct ListQuery {
+pub struct HistoryQuery {
+    #[serde(default = "first")]
+    page: i64,
+    #[serde(default)]
+    q: String,
+    #[serde(default)]
+    tag: String,
+    #[serde(default = "yes")]
+    nsfw: bool,
+}
+
+#[derive(Deserialize)]
+pub struct FavouritesQuery {
     #[serde(default = "first")]
     page: i64,
     #[serde(default)]
     q: String,
     category: Option<i64>,
+    #[serde(default)]
+    unread: bool,
     #[serde(default = "yes")]
     nsfw: bool,
 }
@@ -57,7 +71,7 @@ pub struct StatsQuery {
 pub async fn history(
     Extension(user): Extension<Arc<User>>,
     State(app_state): State<SharedAppState>,
-    Query(query): Query<ListQuery>,
+    Query(query): Query<HistoryQuery>,
 ) -> Result<Json<HistoryList>, Error> {
     let filter = LibraryFilter {
         search: query.q,
@@ -65,7 +79,7 @@ pub async fn history(
     };
     let page = app_state
         .library_service
-        .history(user.id, filter, query.page)
+        .history(user.id, filter, query.tag, query.page)
         .await?;
 
     Ok(Json(page.into()))
@@ -75,15 +89,19 @@ pub async fn history(
 pub async fn favourites(
     Extension(user): Extension<Arc<User>>,
     State(app_state): State<SharedAppState>,
-    Query(query): Query<ListQuery>,
+    Query(query): Query<FavouritesQuery>,
 ) -> Result<Json<FavouriteList>, Error> {
     let filter = LibraryFilter {
         search: query.q,
         show_nsfw: query.nsfw,
     };
+    let scope = FavouriteScope {
+        category_id: query.category,
+        unread: query.unread,
+    };
     let page = app_state
         .library_service
-        .favourites(user.id, query.category, filter, query.page)
+        .favourites(user.id, scope, filter, query.page)
         .await?;
 
     Ok(Json(page.into()))
@@ -101,6 +119,20 @@ pub async fn categories(
         .await?;
 
     Ok(Json(categories.into()))
+}
+
+#[tracing::instrument(name = "request::library_manga", skip_all, fields(manga_id = %manga_id))]
+pub async fn manga(
+    Extension(user): Extension<Arc<User>>,
+    State(app_state): State<SharedAppState>,
+    Path(manga_id): Path<i64>,
+) -> Result<Json<Reading>, Error> {
+    let reading = app_state
+        .library_service
+        .manga_reading(user.id, manga_id)
+        .await?;
+
+    Ok(Json(reading.into()))
 }
 
 #[tracing::instrument(name = "request::library_stats", skip_all)]

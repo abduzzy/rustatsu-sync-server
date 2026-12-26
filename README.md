@@ -174,11 +174,14 @@ are separate and unchanged.
 
 ### Features
 
-- **History:** newest first, with reading progress. Search it and remove entries.
-- **Favourites:** by category, with pinned manga marked. Search them and remove entries.
-- **Categories and Stats:** an overview of your categories, reading progress, months, sources and
-  authors.
-- **Manga details:** cover, author, rating, status, tags and a link to the original page.
+- **History:** newest first, with reading progress and chapter counts. Search it and remove
+  entries.
+- **Favourites:** by category, with pinned manga marked. Search them, show only those you haven't
+  started, and remove entries.
+- **Categories and Stats:** an overview of your categories, the latest syncs, reading
+  progress, months, tags, sources, authors and favourites you haven't started.
+- **Manga details:** your progress, reading dates and categories, plus the cover, author, rating,
+  status, tags and a link to the original page.
 - **Backup:** export a `.bk.zip` the Kotatsu app can restore, or import one after a preview. It
   covers history, categories and favourites.
 - **Settings:** change your password, and choose whether this browser shows 18+ manga.
@@ -205,6 +208,19 @@ npm --prefix web run dev
 Open http://127.0.0.1:5173. Editing a file hot-reloads the SPA; API calls are
 forwarded to the running Rust server.
 
+### Demo
+
+To try the web app without the Rust server or a database, run it with made-up manga:
+
+```sh
+npm --prefix web install
+npm --prefix web run demo
+```
+
+Open the address it prints and sign in with any email and password. In the terminal, press `s` and
+Enter to sync a made-up phone, or `x` and Enter to start over. Nothing is saved. Export gives a
+placeholder file, and any chosen `.zip` counts as a sample backup.
+
 ### Production build
 
 The built SPA is embedded into the `rustatsu-sync` binary via `rust-embed`, so
@@ -225,6 +241,7 @@ cargo build --release
 ```sh
 just web-install   # npm install
 just web-dev       # Vite dev server (needs the API running on :8000)
+just web-demo      # try the web app with made-up manga
 just web-build     # build web/dist
 just web-test      # run the web tests
 just build         # web-build + cargo build --release

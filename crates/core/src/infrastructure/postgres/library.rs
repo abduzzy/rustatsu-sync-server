@@ -6,8 +6,9 @@ use crate::domain::{
     error::DomainError,
     library::{
         model::{
-            CategoryContent, Cover, FavouriteCount, HistoryStats, LibraryFavourite, LibraryFilter,
-            LibraryHistory, LibraryManga, NamedCount, ReadingStatus, Slice,
+            CategoryContent, Cover, FavouriteCategory, FavouriteCount, FavouriteScope,
+            HistoryStats, LibraryFavourite, LibraryFilter, LibraryHistory, LibraryManga,
+            MangaReading, NamedCount, ReadingRecord, ReadingStatus, Slice, SyncTimes,
         },
         port::LibraryRepository,
     },
@@ -25,6 +26,7 @@ impl LibraryRepository for PostgreSQLLibraryRepository {
         &self,
         user_id: i64,
         filter: &LibraryFilter,
+        tag: &str,
     ) -> Result<i64, DomainError> {
         sqlx::query_scalar!(
             r#"
@@ -38,11 +40,21 @@ impl LibraryRepository for PostgreSQLLibraryRepository {
                         OR position(lower($3) IN lower(concat_ws(
                             chr(10), mangas.title, mangas.author, replace(mangas.source, '_', ' ')
                         ))) > 0
+                    )
+                    AND (
+                        $4::text = ''
+                        OR EXISTS (
+                            SELECT 1
+                            FROM manga_tags
+                            INNER JOIN tags ON tags.id = manga_tags.tag_id
+                            WHERE manga_tags.manga_id = mangas.id AND lower(tags.title) = lower($4)
+                        )
                     );
             "#,
             user_id,
             filter.show_nsfw,
-            filter.search
+            filter.search,
+            tag
         )
         .fetch_one(&self.pool)
         .await
@@ -54,13 +66,15 @@ impl LibraryRepository for PostgreSQLLibraryRepository {
         &self,
         user_id: i64,
         filter: &LibraryFilter,
+        tag: &str,
         slice: Slice,
     ) -> Result<Vec<LibraryHistory>, DomainError> {
         let rows = sqlx::query!(
             r#"
                 SELECT
-                    history.updated_at, history.percent,
+                    history.updated_at, history.percent, history.chapters,
                     mangas.id, mangas.title, mangas.author, mangas.source, mangas.cover_url,
+                    mangas.state,
                     (mangas.nsfw OR mangas.content_rating IS NOT DISTINCT FROM 'ADULT') AS "nsfw!"
                 FROM history
                 INNER JOIN mangas ON mangas.id = history.manga_id
@@ -72,6 +86,15 @@ impl LibraryRepository for PostgreSQLLibraryRepository {
                             chr(10), mangas.title, mangas.author, replace(mangas.source, '_', ' ')
                         ))) > 0
                     )
+                    AND (
+                        $6::text = ''
+                        OR EXISTS (
+                            SELECT 1
+                            FROM manga_tags
+                            INNER JOIN tags ON tags.id = manga_tags.tag_id
+                            WHERE manga_tags.manga_id = mangas.id AND lower(tags.title) = lower($6)
+                        )
+                    )
                 ORDER BY history.updated_at DESC, mangas.id
                 LIMIT $4 OFFSET $5;
             "#,
@@ -79,7 +102,8 @@ impl LibraryRepository for PostgreSQLLibraryRepository {
             filter.show_nsfw,
             filter.search,
             slice.limit,
-            slice.offset
+            slice.offset,
+            tag
         )
         .fetch_all(&self.pool)
         .await
@@ -94,10 +118,12 @@ impl LibraryRepository for PostgreSQLLibraryRepository {
                     author: row.author,
                     source: row.source,
                     cover_url: row.cover_url,
+                    state: row.state,
                     nsfw: row.nsfw,
                 },
                 updated_at: row.updated_at,
                 percent: row.percent,
+                chapters: row.chapters,
             })
             .collect())
     }
@@ -106,7 +132,7 @@ impl LibraryRepository for PostgreSQLLibraryRepository {
     async fn count_favourites(
         &self,
         user_id: i64,
-        category_id: Option<i64>,
+        scope: FavouriteScope,
         filter: &LibraryFilter,
     ) -> Result<FavouriteCount, DomainError> {
         sqlx::query_as!(
@@ -128,12 +154,23 @@ impl LibraryRepository for PostgreSQLLibraryRepository {
                         OR position(lower($4) IN lower(concat_ws(
                             chr(10), mangas.title, mangas.author, replace(mangas.source, '_', ' ')
                         ))) > 0
+                    )
+                    AND (
+                        NOT $5::bool
+                        OR NOT EXISTS (
+                            SELECT 1
+                            FROM history
+                            WHERE history.user_id = favourites.user_id
+                                AND history.manga_id = favourites.manga_id
+                                AND history.deleted_at = 0
+                        )
                     );
             "#,
             user_id,
-            category_id,
+            scope.category_id,
             filter.show_nsfw,
-            filter.search
+            filter.search,
+            scope.unread
         )
         .fetch_one(&self.pool)
         .await
@@ -144,7 +181,7 @@ impl LibraryRepository for PostgreSQLLibraryRepository {
     async fn list_favourites(
         &self,
         user_id: i64,
-        category_id: Option<i64>,
+        scope: FavouriteScope,
         filter: &LibraryFilter,
         slice: Slice,
     ) -> Result<Vec<LibraryFavourite>, DomainError> {
@@ -153,6 +190,7 @@ impl LibraryRepository for PostgreSQLLibraryRepository {
                 SELECT
                     favourites.category_id, favourites.pinned,
                     mangas.id, mangas.title, mangas.author, mangas.source, mangas.cover_url,
+                    mangas.state,
                     (mangas.nsfw OR mangas.content_rating IS NOT DISTINCT FROM 'ADULT') AS "nsfw!"
                 FROM favourites
                 INNER JOIN mangas ON mangas.id = favourites.manga_id
@@ -170,17 +208,28 @@ impl LibraryRepository for PostgreSQLLibraryRepository {
                             chr(10), mangas.title, mangas.author, replace(mangas.source, '_', ' ')
                         ))) > 0
                     )
+                    AND (
+                        NOT $7::bool
+                        OR NOT EXISTS (
+                            SELECT 1
+                            FROM history
+                            WHERE history.user_id = favourites.user_id
+                                AND history.manga_id = favourites.manga_id
+                                AND history.deleted_at = 0
+                        )
+                    )
                 ORDER BY
                     categories.sort_key, categories.id,
                     favourites.sort_key, favourites.created_at DESC, mangas.id
                 LIMIT $5 OFFSET $6;
             "#,
             user_id,
-            category_id,
+            scope.category_id,
             filter.show_nsfw,
             filter.search,
             slice.limit,
-            slice.offset
+            slice.offset,
+            scope.unread
         )
         .fetch_all(&self.pool)
         .await
@@ -195,6 +244,7 @@ impl LibraryRepository for PostgreSQLLibraryRepository {
                     author: row.author,
                     source: row.source,
                     cover_url: row.cover_url,
+                    state: row.state,
                     nsfw: row.nsfw,
                 },
                 category_id: row.category_id,
@@ -359,12 +409,100 @@ impl LibraryRepository for PostgreSQLLibraryRepository {
         .await
         .map_err(map_sqlx_error)?;
 
+        // Sources spell the same tag differently and give it their own ID.
+        let tags = sqlx::query_as!(
+            NamedCount,
+            r#"
+                SELECT min(tags.title) AS "name!", count(DISTINCT mangas.id) AS "count!"
+                FROM history
+                INNER JOIN mangas ON mangas.id = history.manga_id
+                INNER JOIN manga_tags ON manga_tags.manga_id = mangas.id
+                INNER JOIN tags ON tags.id = manga_tags.tag_id
+                WHERE history.user_id = $1 AND history.deleted_at = 0
+                    AND ($2::bool OR (mangas.nsfw OR mangas.content_rating IS NOT DISTINCT FROM 'ADULT') IS NOT TRUE)
+                    AND btrim(tags.title) <> ''
+                GROUP BY lower(tags.title)
+                ORDER BY 2 DESC, 1
+                LIMIT 30;
+            "#,
+            user_id,
+            show_nsfw
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(map_sqlx_error)?;
+
         Ok(HistoryStats {
             status,
             months,
             sources,
             authors,
+            tags,
         })
+    }
+
+    #[instrument(name = "repository::library_manga_reading", skip(self), level = Level::DEBUG, err(level = Level::ERROR))]
+    async fn manga_reading(
+        &self,
+        user_id: i64,
+        manga_id: i64,
+    ) -> Result<MangaReading, DomainError> {
+        let history = sqlx::query_as!(
+            ReadingRecord,
+            r#"
+                SELECT created_at, updated_at, percent, chapters
+                FROM history
+                WHERE user_id = $1 AND manga_id = $2 AND deleted_at = 0;
+            "#,
+            user_id,
+            manga_id
+        )
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(map_sqlx_error)?;
+        let categories = sqlx::query_as!(
+            FavouriteCategory,
+            r#"
+                SELECT categories.id, categories.title
+                FROM favourites
+                INNER JOIN categories
+                    ON categories.id = favourites.category_id
+                    AND categories.user_id = favourites.user_id
+                WHERE favourites.user_id = $1
+                    AND favourites.manga_id = $2
+                    AND favourites.deleted_at = 0
+                    AND categories.deleted_at = 0
+                ORDER BY categories.sort_key, categories.id;
+            "#,
+            user_id,
+            manga_id
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(map_sqlx_error)?;
+
+        Ok(MangaReading {
+            history,
+            categories,
+        })
+    }
+
+    #[instrument(name = "repository::library_sync_times", skip(self), level = Level::DEBUG, err(level = Level::ERROR))]
+    async fn sync_times(&self, user_id: i64) -> Result<SyncTimes, DomainError> {
+        sqlx::query_as!(
+            SyncTimes,
+            r#"
+                SELECT
+                    history_sync_timestamp AS history,
+                    favourites_sync_timestamp AS favourites
+                FROM users
+                WHERE id = $1;
+            "#,
+            user_id
+        )
+        .fetch_one(&self.pool)
+        .await
+        .map_err(map_sqlx_error)
     }
 
     #[instrument(name = "repository::remove_history", skip(self), level = Level::DEBUG, err(level = Level::ERROR))]

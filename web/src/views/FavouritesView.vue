@@ -12,6 +12,8 @@ import { useSearchParam } from '../utils/useSearchParam'
 
 const query = useSearchParam('q')
 const selected = useSearchParam('category')
+const unreadParam = useSearchParam('unread')
+const unread = computed(() => unreadParam.value === '1')
 const { page } = usePage()
 
 const { data: categories, error: categoriesError } = useCategories()
@@ -33,6 +35,7 @@ const {
   page: page.value,
   search: query.value,
   category: current.value,
+  unread: unread.value,
 }))
 const error = computed(() => favouritesError.value ?? categoriesError.value)
 const removing = ref<Favourite | null>(null)
@@ -79,13 +82,13 @@ const chips = computed(() => [
     />
 
     <div
-      v-if="chips.length > 2"
+      v-if="chips.length > 1"
       class="no-scrollbar -mx-4 mb-4 flex gap-2 overflow-x-auto px-4 py-1 sm:mx-0 sm:flex-wrap sm:px-0"
       role="group"
-      aria-label="Categories"
+      aria-label="Show"
     >
       <button
-        v-for="chip in chips"
+        v-for="chip in chips.length > 2 ? chips : []"
         :key="chip.id"
         type="button"
         class="flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-4 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-(--ui-bg)"
@@ -104,6 +107,17 @@ const chips = computed(() => [
           class="size-3.5 opacity-60"
           aria-label="Hidden in the app's library"
         />
+      </button>
+      <button
+        type="button"
+        class="flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-4 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-(--ui-bg)"
+        :class="unread ? 'border-inverted bg-inverted text-inverted' : 'border-accented text-default hover:bg-elevated'"
+        :aria-pressed="unread"
+        title="Favourites that aren't in your history"
+        @click="unreadParam = unread ? '' : '1'"
+      >
+        <UIcon :name="unread ? 'i-lucide-check' : 'i-lucide-book-dashed'" class="size-4" />
+        Not started
       </button>
     </div>
 
@@ -126,7 +140,7 @@ const chips = computed(() => [
           <!-- With one category, its name is already selected above. -->
           <h2 v-if="!current" class="flex items-baseline gap-2 pb-3 pt-4 text-lg font-semibold text-highlighted">
             {{ categoryOf(section.favourites[0])?.title }}
-            <span v-if="!query" class="text-sm font-normal tabular-nums text-muted">
+            <span v-if="!query && !unread" class="text-sm font-normal tabular-nums text-muted">
               {{ categoryOf(section.favourites[0])?.count.toLocaleString() }}
             </span>
           </h2>
@@ -148,6 +162,13 @@ const chips = computed(() => [
         icon="i-lucide-search-x"
         message="No favourites match your search."
         hint="Try part of the title, or the author or source."
+      />
+      <EmptyState
+        library
+        v-else-if="unread"
+        icon="i-lucide-book-check"
+        message="No unstarted favourites here."
+        hint="All of them are in your history."
       />
       <EmptyState
         library

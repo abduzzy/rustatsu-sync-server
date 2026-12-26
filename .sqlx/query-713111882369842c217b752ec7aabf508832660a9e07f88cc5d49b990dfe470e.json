@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT count(*) AS \"rows!\", count(DISTINCT mangas.id) AS \"manga!\"\n                FROM favourites\n                INNER JOIN mangas ON mangas.id = favourites.manga_id\n                INNER JOIN categories\n                    ON categories.id = favourites.category_id\n                    AND categories.user_id = favourites.user_id\n                WHERE favourites.user_id = $1\n                    AND favourites.deleted_at = 0\n                    AND categories.deleted_at = 0\n                    AND ($2::bigint IS NULL OR categories.id = $2)\n                    AND ($3::bool OR (mangas.nsfw OR mangas.content_rating IS NOT DISTINCT FROM 'ADULT') IS NOT TRUE)\n                    AND (\n                        $4::text = ''\n                        OR position(lower($4) IN lower(concat_ws(\n                            chr(10), mangas.title, mangas.author, replace(mangas.source, '_', ' ')\n                        ))) > 0\n                    )\n                    AND (\n                        NOT $5::bool\n                        OR NOT EXISTS (\n                            SELECT 1\n                            FROM history\n                            WHERE history.user_id = favourites.user_id\n                                AND history.manga_id = favourites.manga_id\n                                AND history.deleted_at = 0\n                        )\n                    );\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "rows!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "manga!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Bool",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "713111882369842c217b752ec7aabf508832660a9e07f88cc5d49b990dfe470e"
+}

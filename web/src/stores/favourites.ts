@@ -15,7 +15,7 @@ export function useCategories() {
 }
 
 export function useFavourites(
-  options: MaybeRefOrGetter<{ page: number; search: string; category: string }>,
+  options: MaybeRefOrGetter<{ page: number; search: string; category: string; unread: boolean }>,
 ) {
   const cache = useQueryCache()
   const all = () => ({ ...toValue(options), showNsfw: showNsfw.value })

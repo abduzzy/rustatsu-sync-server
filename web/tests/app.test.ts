@@ -3,6 +3,7 @@ import { createApp, type App as VueApp } from 'vue'
 import { createPinia } from 'pinia'
 import { PiniaColada } from '@pinia/colada'
 import ui from '@nuxt/ui/vue-plugin'
+import { lastMonths } from '../src/utils/stats'
 
 type Handler = (body: unknown, headers: Headers) => Response
 let routes: Record<string, Handler>
@@ -16,6 +17,7 @@ const manga = {
   author: null,
   cover_url: '',
   source: 'SAMPLE',
+  state: 'FINISHED',
   nsfw: false,
 }
 
@@ -146,7 +148,7 @@ const HISTORY = 'GET /api/v1/history'
 const FAVOURITES = 'GET /api/v1/favourites'
 
 const historyPage = (rows: { id: string; title: string }[], page = 1, total = rows.length) => ({
-  history: rows.map((row) => ({ manga: { ...manga, ...row }, updated_at: 1, progress: null })),
+  history: rows.map((row) => ({ manga: { ...manga, ...row }, updated_at: 1, progress: null, chapters: null })),
   page, page_size: 60, total,
 })
 
@@ -278,6 +280,70 @@ test('hiding 18+ manga applies everywhere and is remembered', async () => {
   await see('18+ manga are hidden')
   expect(count(`${FAVOURITES}?nsfw=false`)).toBe(1)
   expect(count('GET /api/v1/categories?nsfw=false')).toBe(1)
+})
+
+test('stats show when history and favourites were last synced', async () => {
+  library()
+  const months = lastMonths(24).map((month) => month.getTime())
+  const query = new URLSearchParams({ months: months.join(',') })
+  routes[`GET /api/v1/stats?${query}`] = () =>
+    json({
+      favourite_manga: 7,
+      unread_favourites: 2,
+      history_synced_at: Date.now() - 2 * 3_600_000,
+      favourites_synced_at: null,
+      status: { finished: 3, reading: 0, opened: 0, unknown: 0 },
+      months: months.map(() => 0),
+      sources: [],
+      authors: [],
+      tags: [{ name: 'Drama', count: 3 }],
+    })
+  await open('/stats', 'abc')
+  await see('never synced')
+  const items = [...document.querySelectorAll('dl > div')].map((item) => [
+    item.querySelector('dt')!.textContent,
+    ...[...item.querySelectorAll('dd')].map((value) => value.textContent),
+  ])
+  expect(items).toEqual([
+    ['manga in history', '3', 'synced 2 hours ago'],
+    ['favourite manga', '7', 'never synced'],
+    ['favourites not started', '2', 'Show them'],
+  ])
+
+  routes[`${HISTORY}?tag=Drama`] = () => json(historyPage([{ id: '8', title: 'A tagged one' }]))
+  document.querySelector<HTMLAnchorElement>('a[href="/history?tag=Drama"]')!.click()
+  await see('A tagged one')
+  await see('Tag: Drama')
+})
+
+test('a manga page shows what the reader did with it', async () => {
+  library()
+  routes['GET /manga/8'] = () =>
+    json({ ...manga, alt_title: null, public_url: '', rating: -1, tags: [] })
+  routes['GET /api/v1/manga/8'] = () =>
+    json({
+      history: { first_read_at: 1, last_read_at: Date.now() - 3 * 3_600_000, progress: 0.42, chapters: 120 },
+      categories: [{ id: '2', title: 'Later' }],
+    })
+  await open('/manga/8', 'abc')
+  await see('42% of 120 chapters')
+  await see('3 hours ago')
+  // The manga is complete; the reader isn't.
+  await see('Completed')
+  expect(document.querySelector('a[href="/favourites?category=2"]')?.textContent).toBe('Later')
+})
+
+test('favourites that are not started', async () => {
+  library()
+  routes['GET /api/v1/categories'] = () =>
+    json({ categories: [{ id: '1', title: 'Reading', track: true, show_in_lib: true, count: 2, covers: [] }] })
+  routes[`${FAVOURITES}?unread=true`] = () =>
+    json({ ...noFavourites, total: 1, manga_count: 1, favourites: [{ manga, category_id: '1', pinned: false }] })
+  await open('/favourites', 'abc')
+  await see('Not started')
+  button('Not started').click()
+  await see('Clockwork Fox')
+  expect(window.location.search).toBe('?unread=1')
 })
 
 test('changing the password', async () => {

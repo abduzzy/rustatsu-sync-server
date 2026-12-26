@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT\n                    history_sync_timestamp AS history,\n                    favourites_sync_timestamp AS favourites\n                FROM users\n                WHERE id = $1;\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "history",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "history_sync_timestamp"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "favourites",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "favourites_sync_timestamp"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true,
+      true
+    ]
+  },
+  "hash": "214f8a28e1f064efd16f058c18cb6e900801c59b37e9cfaa510c460ee6791502"
+}

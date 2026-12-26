@@ -28,6 +28,10 @@ web-dev:
   @echo "Running the Vite dev server"
   @npm --prefix web run dev
 
+[doc("Try the web app with made-up manga, without a server or database")]
+web-demo:
+  @npm --prefix web run demo
+
 [doc("Build the frontend into web/dist")]
 web-build:
   @echo "Building the frontend"

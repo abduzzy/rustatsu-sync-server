@@ -1,6 +1,7 @@
 import { defineConfig } from 'vitest/config'
 import vue from '@vitejs/plugin-vue'
 import ui from '@nuxt/ui/vite'
+import { demoServer } from './demo/plugin.ts'
 
 // These addresses are a page when opened and an API call when posted to.
 const postOnly = {
@@ -10,8 +11,9 @@ const postOnly = {
     request.method === 'POST' ? undefined : request.url,
 }
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [
+    mode === 'demo' && demoServer(),
     vue(),
     ui({
       ui: {
@@ -29,7 +31,7 @@ export default defineConfig({
   },
   server: {
     port: 5173,
-    proxy: {
+    proxy: mode === 'demo' ? undefined : {
       // API calls are same-origin from the SPA's perspective; Vite serves the
       // SPA itself, so only the API route prefixes are forwarded to the server.
       '/auth': {
@@ -61,4 +63,4 @@ export default defineConfig({
     testTimeout: 30_000,
     include: ['tests/**/*.test.ts'],
   },
-})
+}))

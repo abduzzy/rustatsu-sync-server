@@ -5,6 +5,8 @@ pub struct LibraryManga {
     pub author: Option<String>,
     pub source: String,
     pub cover_url: String,
+    /// Such as `ONGOING`, as of the last upload.
+    pub state: Option<String>,
     pub nsfw: bool,
 }
 
@@ -14,6 +16,29 @@ pub struct LibraryHistory {
     pub updated_at: i64,
     /// 0 to 1, or negative when unknown.
     pub percent: f32,
+    /// How many the manga has; zero or less when unknown.
+    pub chapters: i32,
+}
+
+pub struct ReadingRecord {
+    /// Unix epoch milliseconds.
+    pub created_at: i64,
+    pub updated_at: i64,
+    /// 0 to 1, or negative when unknown.
+    pub percent: f32,
+    /// How many the manga has; zero or less when unknown.
+    pub chapters: i32,
+}
+
+pub struct FavouriteCategory {
+    pub id: i64,
+    pub title: String,
+}
+
+/// What one reader did with one manga.
+pub struct MangaReading {
+    pub history: Option<ReadingRecord>,
+    pub categories: Vec<FavouriteCategory>,
 }
 
 pub struct LibraryFavourite {
@@ -28,6 +53,15 @@ pub struct LibraryFilter {
     /// Part of the title, author or source; empty for everything.
     pub search: String,
     pub show_nsfw: bool,
+}
+
+/// Which favourites to include, besides the `LibraryFilter`.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct FavouriteScope {
+    /// `None` for all categories.
+    pub category_id: Option<i64>,
+    /// Only manga that aren't in the history.
+    pub unread: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -68,6 +102,13 @@ pub struct ReadingStatus {
     pub unknown: i64,
 }
 
+/// In Unix epoch milliseconds by the clock of the phone. `None` before the
+/// first sync of that kind.
+pub struct SyncTimes {
+    pub history: Option<i64>,
+    pub favourites: Option<i64>,
+}
+
 pub struct HistoryStats {
     pub status: ReadingStatus,
     /// One count for each given month start.
@@ -76,4 +117,6 @@ pub struct HistoryStats {
     pub sources: Vec<NamedCount>,
     /// Largest first, limited to the top ones.
     pub authors: Vec<NamedCount>,
+    /// Largest first, limited to the top ones.
+    pub tags: Vec<NamedCount>,
 }

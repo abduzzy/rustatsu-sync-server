@@ -89,3 +89,5 @@ at startup unless `APPLICATION__RUN_MIGRATION=false`. See [operations.md](operat
   in CI.
 - Web tests in `web/tests` open the real app in a simulated browser and replace only the server's
   answers. Run them with `just web-test`.
+- `just web-demo` runs the web app against a made-up server in `web/demo`. Its answers use the web
+  app's own types, so a changed API shows up when type-checking.

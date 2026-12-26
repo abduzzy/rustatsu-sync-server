@@ -11,8 +11,8 @@ use crate::application::{
     error::ApplicationError,
     library::{
         model::{
-            CategoryOverview, FavouritesPage, LibraryFilter, LibraryHistory, LibraryStats,
-            PAGE_SIZE, Page, Slice,
+            CategoryOverview, FavouriteScope, FavouritesPage, LibraryFilter, LibraryHistory,
+            LibraryStats, MangaReading, PAGE_SIZE, Page, Slice,
         },
         port::LibraryService,
     },
@@ -49,10 +49,14 @@ fn locate(page: i64, total: i64) -> (i64, Slice) {
     (page, slice)
 }
 
+/// PostgreSQL refuses text with a NUL character.
+fn without_nul(text: &str) -> String {
+    text.replace('\0', "").trim().to_string()
+}
+
 fn cleaned(filter: LibraryFilter) -> LibraryFilter {
     LibraryFilter {
-        // PostgreSQL refuses text with a NUL character.
-        search: filter.search.replace('\0', "").trim().to_string(),
+        search: without_nul(&filter.search),
         ..filter
     }
 }
@@ -63,17 +67,19 @@ impl LibraryService for LibraryServiceImpl {
         &self,
         user_id: i64,
         filter: LibraryFilter,
+        tag: String,
         page: i64,
     ) -> Result<Page<LibraryHistory>, ApplicationError> {
+        let tag = without_nul(&tag);
         let filter = cleaned(filter);
         let total = self
             .library_repository
-            .count_history(user_id, &filter)
+            .count_history(user_id, &filter, &tag)
             .await?;
         let (page, slice) = locate(page, total);
         let items = self
             .library_repository
-            .list_history(user_id, &filter, slice)
+            .list_history(user_id, &filter, &tag, slice)
             .await?;
 
         Ok(Page { items, page, total })
@@ -82,19 +88,19 @@ impl LibraryService for LibraryServiceImpl {
     async fn favourites(
         &self,
         user_id: i64,
-        category_id: Option<i64>,
+        scope: FavouriteScope,
         filter: LibraryFilter,
         page: i64,
     ) -> Result<FavouritesPage, ApplicationError> {
         let filter = cleaned(filter);
         let count = self
             .library_repository
-            .count_favourites(user_id, category_id, &filter)
+            .count_favourites(user_id, scope, &filter)
             .await?;
         let (page, slice) = locate(page, count.rows);
         let items = self
             .library_repository
-            .list_favourites(user_id, category_id, &filter, slice)
+            .list_favourites(user_id, scope, &filter, slice)
             .await?;
 
         Ok(FavouritesPage {
@@ -176,10 +182,34 @@ impl LibraryService for LibraryServiceImpl {
                 .await?,
             favourite_manga: self
                 .library_repository
-                .count_favourites(user_id, None, &everything)
+                .count_favourites(user_id, FavouriteScope::default(), &everything)
                 .await?
                 .manga,
+            unread_favourites: self
+                .library_repository
+                .count_favourites(
+                    user_id,
+                    FavouriteScope {
+                        category_id: None,
+                        unread: true,
+                    },
+                    &everything,
+                )
+                .await?
+                .manga,
+            synced_at: self.library_repository.sync_times(user_id).await?,
         })
+    }
+
+    async fn manga_reading(
+        &self,
+        user_id: i64,
+        manga_id: i64,
+    ) -> Result<MangaReading, ApplicationError> {
+        Ok(self
+            .library_repository
+            .manga_reading(user_id, manga_id)
+            .await?)
     }
 
     async fn remove_history(&self, user_id: i64, manga_id: i64) -> Result<(), ApplicationError> {

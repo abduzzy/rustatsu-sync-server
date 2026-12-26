@@ -5,7 +5,7 @@ use rustatsu_core::application::{
     backup::model::{ImportSummary, SectionSummary},
     library::model::{
         CategoryOverview, FavouritesPage, LibraryFavourite, LibraryHistory, LibraryManga,
-        LibraryStats, NamedCount, PAGE_SIZE, Page,
+        LibraryStats, MangaReading, NamedCount, PAGE_SIZE, Page,
     },
 };
 use serde::{Serialize, Serializer};
@@ -22,6 +22,8 @@ pub struct MangaSummary {
     author: Option<String>,
     source: String,
     cover_url: String,
+    /// Such as `ONGOING`, as of the last upload.
+    state: Option<String>,
     nsfw: bool,
 }
 
@@ -33,6 +35,7 @@ impl From<LibraryManga> for MangaSummary {
             author: value.author,
             source: value.source,
             cover_url: value.cover_url,
+            state: value.state,
             nsfw: value.nsfw,
         }
     }
@@ -44,6 +47,59 @@ pub struct HistoryItem {
     updated_at: i64,
     /// 0 to 1; `null` when unknown.
     progress: Option<f32>,
+    /// How many the manga has; `null` when unknown.
+    chapters: Option<i32>,
+}
+
+fn known_progress(percent: f32) -> Option<f32> {
+    (percent >= 0.0).then_some(percent.min(1.0))
+}
+
+fn known_chapters(chapters: i32) -> Option<i32> {
+    (chapters > 0).then_some(chapters)
+}
+
+#[derive(Serialize)]
+pub struct ReadingItem {
+    first_read_at: i64,
+    last_read_at: i64,
+    progress: Option<f32>,
+    chapters: Option<i32>,
+}
+
+#[derive(Serialize)]
+pub struct CategoryName {
+    #[serde(serialize_with = "as_string")]
+    id: i64,
+    title: String,
+}
+
+#[derive(Serialize)]
+pub struct Reading {
+    /// `null` when the manga isn't in the history.
+    history: Option<ReadingItem>,
+    categories: Vec<CategoryName>,
+}
+
+impl From<MangaReading> for Reading {
+    fn from(value: MangaReading) -> Self {
+        Self {
+            history: value.history.map(|item| ReadingItem {
+                first_read_at: item.created_at,
+                last_read_at: item.updated_at,
+                progress: known_progress(item.percent),
+                chapters: known_chapters(item.chapters),
+            }),
+            categories: value
+                .categories
+                .into_iter()
+                .map(|category| CategoryName {
+                    id: category.id,
+                    title: category.title,
+                })
+                .collect(),
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -63,7 +119,8 @@ impl From<Page<LibraryHistory>> for HistoryList {
                 .map(|item| HistoryItem {
                     manga: item.manga.into(),
                     updated_at: item.updated_at,
-                    progress: (item.percent >= 0.0).then_some(item.percent.min(1.0)),
+                    progress: known_progress(item.percent),
+                    chapters: known_chapters(item.chapters),
                 })
                 .collect(),
             page: value.page,
@@ -187,10 +244,14 @@ pub struct StatusCounts {
 #[derive(Serialize)]
 pub struct Stats {
     favourite_manga: i64,
+    unread_favourites: i64,
+    history_synced_at: Option<i64>,
+    favourites_synced_at: Option<i64>,
     status: StatusCounts,
     months: Vec<i64>,
     sources: Vec<CountItem>,
     authors: Vec<CountItem>,
+    tags: Vec<CountItem>,
 }
 
 impl From<LibraryStats> for Stats {
@@ -198,6 +259,9 @@ impl From<LibraryStats> for Stats {
         let history = value.history;
         Self {
             favourite_manga: value.favourite_manga,
+            unread_favourites: value.unread_favourites,
+            history_synced_at: value.synced_at.history,
+            favourites_synced_at: value.synced_at.favourites,
             status: StatusCounts {
                 finished: history.status.finished,
                 reading: history.status.reading,
@@ -207,6 +271,7 @@ impl From<LibraryStats> for Stats {
             months: history.months,
             sources: history.sources.into_iter().map(Into::into).collect(),
             authors: history.authors.into_iter().map(Into::into).collect(),
+            tags: history.tags.into_iter().map(Into::into).collect(),
         }
     }
 }

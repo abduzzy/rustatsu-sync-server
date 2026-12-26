@@ -6,7 +6,7 @@ import { LIBRARY_FRESH_MS, LIBRARY_KEY, reloadLibrary } from './cache'
 import { removeOnce } from './removeOnce'
 import { showNsfw } from './settings'
 
-export function useHistory(options: MaybeRefOrGetter<{ page: number; search: string }>) {
+export function useHistory(options: MaybeRefOrGetter<{ page: number; search: string; tag: string }>) {
   const cache = useQueryCache()
   const all = () => ({ ...toValue(options), showNsfw: showNsfw.value })
   const query = useQuery({

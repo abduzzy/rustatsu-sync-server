@@ -6,6 +6,8 @@ export interface MangaSummary {
   author: string | null
   source: string
   cover_url: string
+  /** Such as `ONGOING`, as of the phone's last upload. */
+  state: string | null
   nsfw: boolean
 }
 
@@ -14,6 +16,19 @@ export interface HistoryEntry {
   updated_at: number
   /** 0 to 1, or null when unknown. */
   progress: number | null
+  /** How many the manga has, or null when unknown. */
+  chapters: number | null
+}
+
+/** What the reader did with one manga. */
+export interface MangaReading {
+  history: {
+    first_read_at: number
+    last_read_at: number
+    progress: number | null
+    chapters: number | null
+  } | null
+  categories: { id: string; title: string }[]
 }
 
 interface Page {
@@ -57,11 +72,17 @@ export interface NamedCount {
 
 export interface LibraryStats {
   favourite_manga: number
+  /** Favourites that aren't in the history. */
+  unread_favourites: number
+  /** By the phone's clock, or null before the first sync. */
+  history_synced_at: number | null
+  favourites_synced_at: number | null
   status: { finished: number; reading: number; opened: number; unknown: number }
   /** In the order of the months that were asked for. */
   months: number[]
   sources: NamedCount[]
   authors: NamedCount[]
+  tags: NamedCount[]
 }
 
 /**

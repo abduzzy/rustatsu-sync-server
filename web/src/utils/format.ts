@@ -43,6 +43,20 @@ export function formatRating(rating: number): string | null {
   return rating > 0 ? `${(rating * 5).toFixed(1)} / 5` : null
 }
 
+/** Such as "42% of 120 chapters". Matches how the stats round. */
+export function formatProgress(progress: number | null, chapters: number | null): string {
+  const total = chapters && `${chapters.toLocaleString()} ${chapters === 1 ? 'chapter' : 'chapters'}`
+  if (progress === null) return total ? `Progress unknown · ${total}` : 'Progress unknown'
+  const percent = Math.round(progress * 100)
+  if (percent >= 100) return total ? `Finished · ${total}` : 'Finished'
+  return total ? `${percent}% of ${total}` : `${percent}%`
+}
+
+/** Whether the manga itself still gets chapters, not how far it was read. */
+export function formatState(state: string): string {
+  return state === 'FINISHED' ? 'Completed' : formatName(state)
+}
+
 /** Turns names like `MANGA_READER` into `Manga Reader`. */
 export function formatName(name: string): string {
   return name

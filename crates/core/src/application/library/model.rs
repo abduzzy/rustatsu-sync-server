@@ -1,7 +1,8 @@
 use crate::application::category::model::CategoryDto;
 pub use crate::domain::library::model::{
-    Cover, FavouriteCount, HistoryStats, LibraryFavourite, LibraryFilter, LibraryHistory,
-    LibraryManga, NamedCount, ReadingStatus, Slice,
+    Cover, FavouriteCategory, FavouriteCount, FavouriteScope, HistoryStats, LibraryFavourite,
+    LibraryFilter, LibraryHistory, LibraryManga, MangaReading, NamedCount, ReadingRecord,
+    ReadingStatus, Slice, SyncTimes,
 };
 
 /// Divides evenly into rows of 2, 3, 4, 5 and 6.
@@ -29,4 +30,7 @@ pub struct CategoryOverview {
 pub struct LibraryStats {
     pub history: HistoryStats,
     pub favourite_manga: i64,
+    /// Favourites that aren't in the history.
+    pub unread_favourites: i64,
+    pub synced_at: SyncTimes,
 }

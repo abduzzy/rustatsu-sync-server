@@ -1,5 +1,5 @@
 import { del, get } from './client'
-import type { Category, FavouritesPage, HistoryPage, LibraryStats } from '../types'
+import type { Category, FavouritesPage, HistoryPage, LibraryStats, MangaReading } from '../types'
 
 export interface ListOptions {
   page: number
@@ -22,18 +22,32 @@ const listParams = ({ page, search, showNsfw }: ListOptions) => ({
 })
 const nsfwParam = (showNsfw: boolean) => ({ nsfw: showNsfw ? '' : 'false' })
 
-export function fetchHistory(options: ListOptions, signal?: AbortSignal): Promise<HistoryPage> {
-  return get<HistoryPage>(address('/api/v1/history', listParams(options)), signal)
+export function fetchHistory(
+  options: ListOptions & { tag: string },
+  signal?: AbortSignal,
+): Promise<HistoryPage> {
+  return get<HistoryPage>(
+    address('/api/v1/history', { ...listParams(options), tag: options.tag }),
+    signal,
+  )
 }
 
 export function fetchFavourites(
-  options: ListOptions & { category: string },
+  options: ListOptions & { category: string; unread: boolean },
   signal?: AbortSignal,
 ): Promise<FavouritesPage> {
   return get<FavouritesPage>(
-    address('/api/v1/favourites', { ...listParams(options), category: options.category }),
+    address('/api/v1/favourites', {
+      ...listParams(options),
+      category: options.category,
+      unread: options.unread ? 'true' : '',
+    }),
     signal,
   )
+}
+
+export function fetchReading(mangaId: string, signal?: AbortSignal): Promise<MangaReading> {
+  return get<MangaReading>(`/api/v1/manga/${mangaId}`, signal)
 }
 
 export async function fetchCategories(

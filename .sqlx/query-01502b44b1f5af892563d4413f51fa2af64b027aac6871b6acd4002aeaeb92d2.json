@@ -1,0 +1,65 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT created_at, updated_at, percent, chapters\n                FROM history\n                WHERE user_id = $1 AND manga_id = $2 AND deleted_at = 0;\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "created_at",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "history",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "updated_at",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "history",
+            "name": "updated_at"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "percent",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "history",
+            "name": "percent"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "chapters",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "history",
+            "name": "chapters"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "01502b44b1f5af892563d4413f51fa2af64b027aac6871b6acd4002aeaeb92d2"
+}

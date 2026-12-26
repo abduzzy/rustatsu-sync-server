@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { MangaSummary } from '../types'
-import { formatName } from '../utils/format'
+import { formatName, formatState } from '../utils/format'
 import MangaCover from './MangaCover.vue'
 
 defineProps<{ manga: MangaSummary; pinned: boolean }>()
@@ -28,7 +28,9 @@ const emit = defineEmits<{ remove: [] }>()
     >
       {{ manga.title }}
     </RouterLink>
-    <p class="mt-0.5 truncate text-xs text-muted">{{ formatName(manga.source) }}</p>
+    <p class="mt-0.5 truncate text-xs text-muted">
+      <template v-if="manga.state">{{ formatState(manga.state) }} · </template>{{ formatName(manga.source) }}
+    </p>
 
     <button
       type="button"

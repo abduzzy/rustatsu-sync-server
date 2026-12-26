@@ -131,6 +131,7 @@ async fn should_require_login() {
         ("GET", "/api/v1/favourites"),
         ("DELETE", "/api/v1/favourites/1/1"),
         ("GET", "/api/v1/categories"),
+        ("GET", "/api/v1/manga/1"),
         ("GET", "/api/v1/stats"),
         ("POST", "/api/v1/password"),
         ("GET", "/api/v1/backup"),
@@ -446,9 +447,84 @@ async fn should_page_favourites_by_category() {
 }
 
 #[tokio::test]
+async fn should_describe_the_readers_own_manga() {
+    let mut test_state = TestState::new(true).await;
+    let (_, token) = test_state.generate_jwt_with_user().await;
+    let other = other_user(&test_state).await;
+    let mut upload = history(&[(1, 10, 0.5), (2, 20, -1.0)]);
+    upload["history"][0]["manga"]["state"] = json!("ONGOING");
+    // Another source's version of the same tag, plus one more.
+    upload["history"][0]["manga"]["tags"] = json!([
+        {"tag_id": 5, "title": "tag", "key": "t", "source": "OTHER", "pinned": false},
+        {"tag_id": 6, "title": "Drama", "key": "d", "source": "OTHER", "pinned": false}
+    ]);
+    upload["history"][1]["chapters"] = json!(0);
+    let mut saved = favourites(&[(1, 1), (2, 1), (3, 1), (1, BIG_ID)]);
+    for index in 0..3 {
+        saved["favourites"][index]["manga"]["state"] = json!("ONGOING");
+    }
+    for (uri, payload) in [
+        ("/resource/history", &upload),
+        ("/resource/favourites", &saved),
+    ] {
+        let (status, _) = test_state.post_json(uri, Some(&token), payload).await;
+        assert!(status.is_success());
+    }
+
+    assert_eq!(
+        get(&test_state, "/api/v1/manga/1", &token).await,
+        json!({
+            "history": {"first_read_at": 1, "last_read_at": 10, "progress": 0.5, "chapters": 10},
+            "categories": [{"id": "2", "title": "First"}, {"id": "1", "title": "Second"}],
+        })
+    );
+    let body = get(&test_state, "/api/v1/manga/2", &token).await;
+    assert_eq!(body["history"]["progress"], Value::Null);
+    assert_eq!(body["history"]["chapters"], Value::Null);
+    let nothing = json!({"history": null, "categories": []});
+    for (uri, token) in [("/api/v1/manga/1", &other), ("/api/v1/manga/99", &token)] {
+        assert_eq!(get(&test_state, uri, token).await, nothing);
+    }
+
+    let ids = async |uri: &str, list: &str| {
+        let body = get(&test_state, uri, &token).await;
+        let rows = body[list].as_array().unwrap();
+        assert_eq!(body["total"], rows.len());
+        rows.iter()
+            .map(|row| row["manga"]["id"].as_str().unwrap().to_string())
+            .collect::<Vec<_>>()
+    };
+    let unread = "/api/v1/favourites?unread=true";
+    assert_eq!(ids("/api/v1/history?tag=TAG", "history").await, ["2", "1"]);
+    assert_eq!(ids("/api/v1/history?tag=drama", "history").await, ["1"]);
+    assert_eq!(ids("/api/v1/history?tag=dram", "history").await.len(), 0);
+    assert_eq!(ids(unread, "favourites").await, [BIG_ID.to_string()]);
+
+    let stats = get(&test_state, "/api/v1/stats", &token).await;
+    assert_eq!(stats["favourite_manga"], 2);
+    assert_eq!(stats["unread_favourites"], 1);
+    assert_eq!(stats["tags"][0]["count"], 2);
+    assert_eq!(stats["tags"][1], json!({"name": "Drama", "count": 1}));
+
+    let body = get(&test_state, "/api/v1/history", &token).await;
+    assert_eq!(body["history"][1]["chapters"], 10);
+    assert_eq!(body["history"][1]["manga"]["state"], "ONGOING");
+
+    // Removed from the history, it counts as not started again.
+    send(&test_state, "DELETE", "/api/v1/history/1", &token, vec![]).await;
+    assert_eq!(ids(unread, "favourites").await.len(), 3);
+
+    test_state.cleanup().await;
+}
+
+#[tokio::test]
 async fn should_count_stats() {
     let mut test_state = TestState::new(true).await;
     let (_, token) = test_state.generate_jwt_with_user().await;
+    let stats = get(&test_state, "/api/v1/stats", &token).await;
+    assert_eq!(stats["history_synced_at"], Value::Null);
+    assert_eq!(stats["favourites_synced_at"], Value::Null);
+
     // The same limits as rounding to whole percents: 0.4% is 0%, 99.5% is 100%.
     let mut upload = history(&[
         (1, 99, 0.004),
@@ -474,16 +550,32 @@ async fn should_count_stats() {
         stats,
         json!({
             "favourite_manga": 0,
+            "unread_favourites": 0,
+            "history_synced_at": 1,
+            "favourites_synced_at": null,
             "status": {"finished": 2, "reading": 2, "opened": 2, "unknown": 1},
             "months": [2, 1, 3],
             "sources": [{"name": "TEST", "count": 6}, {"name": "OTHER", "count": 1}],
             "authors": [{"name": "Ann", "count": 2}, {"name": "Bob", "count": 1}],
+            "tags": [{"name": "Tag", "count": 7}],
         })
     );
     let stats = get(&test_state, "/api/v1/stats?nsfw=false", &token).await;
     assert_eq!(stats["status"]["opened"], 1);
     assert_eq!(stats["months"], json!([]));
     assert_eq!(stats["sources"].as_array().unwrap().len(), 1);
+
+    // Each kind of sync has its own time.
+    let mut upload = favourites(&[(1, 1)]);
+    upload["timestamp"] = json!(5);
+    let (status, _) = test_state
+        .post_json("/resource/favourites", Some(&token), &upload)
+        .await;
+    assert!(status.is_success());
+    let stats = get(&test_state, "/api/v1/stats", &token).await;
+    assert_eq!(stats["history_synced_at"], 1);
+    assert_eq!(stats["favourites_synced_at"], 5);
+    assert_eq!(stats["unread_favourites"], 0);
 
     let uri = "/api/v1/stats?months=yesterday";
     let (status, _) = send(&test_state, "GET", uri, &token, vec![]).await;

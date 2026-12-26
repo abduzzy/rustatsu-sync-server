@@ -3,25 +3,27 @@ use async_trait::async_trait;
 use crate::application::{
     error::ApplicationError,
     library::model::{
-        CategoryOverview, FavouritesPage, LibraryFilter, LibraryHistory, LibraryStats, Page,
+        CategoryOverview, FavouriteScope, FavouritesPage, LibraryFilter, LibraryHistory,
+        LibraryStats, MangaReading, Page,
     },
 };
 
 /// The web app's view of a reader's library: live rows only.
 #[async_trait]
 pub trait LibraryService: Send + Sync {
-    /// Newest first. Pages count from 1.
+    /// Newest first. An empty `tag` is any. Pages count from 1.
     async fn history(
         &self,
         user_id: i64,
         filter: LibraryFilter,
+        tag: String,
         page: i64,
     ) -> Result<Page<LibraryHistory>, ApplicationError>;
-    /// All categories one after another, or a single one.
+    /// One category after another.
     async fn favourites(
         &self,
         user_id: i64,
-        category_id: Option<i64>,
+        scope: FavouriteScope,
         filter: LibraryFilter,
         page: i64,
     ) -> Result<FavouritesPage, ApplicationError>;
@@ -32,6 +34,12 @@ pub trait LibraryService: Send + Sync {
         user_id: i64,
         show_nsfw: bool,
     ) -> Result<Vec<CategoryOverview>, ApplicationError>;
+    /// Empty when the manga isn't in the reader's library.
+    async fn manga_reading(
+        &self,
+        user_id: i64,
+        manga_id: i64,
+    ) -> Result<MangaReading, ApplicationError>;
     /// `month_starts` are Unix epoch milliseconds, because only the browser
     /// knows the reader's time zone.
     async fn stats(

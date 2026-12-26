@@ -49,6 +49,11 @@ the app version they have installed.
 - W11. Change the password while signed in. *Available.*
 - W12. Hide 18+ manga in one browser without removing anything. *Available.*
 - W13. Stay fast with a large library: lists load one page at a time. *Available.*
+- W14. See when history and favourites last synced. *Available.*
+- W15. See your own progress, reading dates and categories on a manga's page. *Available.*
+- W16. Find favourites that aren't in the history yet. *Available.*
+- W17. See the most read tags, and the history for one tag. *Available.*
+- W18. See how many chapters a manga has and whether it is still ongoing. *Available.*
 
 ### Constraints
 

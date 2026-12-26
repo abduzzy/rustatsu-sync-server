@@ -124,6 +124,10 @@ pub fn init_router(app_state: AppState) -> Router {
             "/categories",
             get(crate::controllers::api_v1::library::categories),
         )
+        .route(
+            "/manga/{manga_id}",
+            get(crate::controllers::api_v1::library::manga),
+        )
         .route("/stats", get(crate::controllers::api_v1::library::stats))
         // As strict as signing in, because it also checks a password.
         .route(

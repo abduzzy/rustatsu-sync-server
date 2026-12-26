@@ -121,13 +121,21 @@ difference returns on every sync, the phone isn't saving what the server sends.
 ## When history arrives but favourites don't
 
 They are two separate syncs, and Android decides when each one runs. Favourites may come minutes
-later. The app doesn't show sync errors, so if they never come:
+later. The **Stats** page shows when each one last arrived with data, by the phone's clock. The app
+doesn't show sync errors, so if they never come:
 
 1. In the app's sync settings, the line under **Sync** must name both favourites and history. If
    not, tap it and turn the missing one on.
 2. Keep the app open for a few minutes and look for `/resource/favourites` in the server log.
 3. If nothing arrives, the reason is on the phone: connect it by USB and look at
    `adb shell dumpsys content` and `adb logcat`.
+
+## When a cover doesn't show
+
+The server stores only the cover's address, and the browser loads the picture from the manga's own
+site. When that fails, the web app shows the first letter of the title. Open the address in
+`mangas.cover_url` to see why; usually the site has removed the picture. The address changes only
+when a phone uploads that manga again with a new one.
 
 ## When the app changes
 
@@ -180,5 +188,7 @@ just web-install && just web-dev      # http://127.0.0.1:5173
 - After changing a checked SQL query, run `just prepare` and commit `.sqlx`. This needs
   `sqlx-cli` 0.9, to match the library: `cargo install sqlx-cli --version ^0.9`.
 - `just web-test` runs the web tests.
+- `just web-demo` runs the web app with made-up manga, without the server or a database. Vite allows
+  one dev server per project, so stop `just web-dev` first.
 - CI runs `cargo fmt --check`, `cargo clippy -- -D warnings` and `cargo test`, and builds and tests
   the web app.

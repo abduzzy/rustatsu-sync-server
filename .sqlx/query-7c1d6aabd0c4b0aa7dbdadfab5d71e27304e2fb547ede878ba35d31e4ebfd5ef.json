@@ -1,0 +1,136 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT\n                    history.updated_at, history.percent, history.chapters,\n                    mangas.id, mangas.title, mangas.author, mangas.source, mangas.cover_url,\n                    mangas.state,\n                    (mangas.nsfw OR mangas.content_rating IS NOT DISTINCT FROM 'ADULT') AS \"nsfw!\"\n                FROM history\n                INNER JOIN mangas ON mangas.id = history.manga_id\n                WHERE history.user_id = $1 AND history.deleted_at = 0\n                    AND ($2::bool OR (mangas.nsfw OR mangas.content_rating IS NOT DISTINCT FROM 'ADULT') IS NOT TRUE)\n                    AND (\n                        $3::text = ''\n                        OR position(lower($3) IN lower(concat_ws(\n                            chr(10), mangas.title, mangas.author, replace(mangas.source, '_', ' ')\n                        ))) > 0\n                    )\n                    AND (\n                        $6::text = ''\n                        OR EXISTS (\n                            SELECT 1\n                            FROM manga_tags\n                            INNER JOIN tags ON tags.id = manga_tags.tag_id\n                            WHERE manga_tags.manga_id = mangas.id AND lower(tags.title) = lower($6)\n                        )\n                    )\n                ORDER BY history.updated_at DESC, mangas.id\n                LIMIT $4 OFFSET $5;\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "updated_at",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "history",
+            "name": "updated_at"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "percent",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "history",
+            "name": "percent"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "chapters",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "history",
+            "name": "chapters"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "mangas",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "title",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "mangas",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "author",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "mangas",
+            "name": "author"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "source",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "mangas",
+            "name": "source"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "cover_url",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "mangas",
+            "name": "cover_url"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "state",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "mangas",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "nsfw!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bool",
+        "Text",
+        "Int8",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      null
+    ]
+  },
+  "hash": "7c1d6aabd0c4b0aa7dbdadfab5d71e27304e2fb547ede878ba35d31e4ebfd5ef"
+}

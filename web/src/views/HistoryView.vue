@@ -12,10 +12,12 @@ import { usePage } from '../utils/usePage'
 import { useSearchParam } from '../utils/useSearchParam'
 
 const query = useSearchParam('q')
+const tag = useSearchParam('tag')
 const { page } = usePage()
 const { data, error, isPending, isPlaceholderData, remove } = useHistory(() => ({
   page: page.value,
   search: query.value,
+  tag: tag.value,
 }))
 const removing = ref<HistoryEntry | null>(null)
 
@@ -50,6 +52,17 @@ const periods = computed(() => {
       :title="error.message || 'Failed to load history'"
     />
 
+    <UButton
+      v-if="tag"
+      class="mb-2 rounded-full"
+      color="neutral"
+      variant="soft"
+      trailing-icon="i-lucide-x"
+      :label="`Tag: ${tag}`"
+      :aria-label="`Stop filtering by the tag ${tag}`"
+      @click="tag = ''"
+    />
+
     <div v-if="isPending" class="grid gap-x-8 gap-y-5 pt-4 lg:grid-cols-2" aria-label="Loading">
       <div v-for="n in 12" :key="n" class="flex items-center gap-4 px-2">
         <USkeleton class="h-21 w-14 rounded-lg" />
@@ -69,7 +82,7 @@ const periods = computed(() => {
       >
         <section v-for="period in periods" :key="period.name">
           <h2 class="px-2 pb-2 pt-5 text-sm font-medium text-muted">{{ period.name }}</h2>
-          <div class="grid gap-x-8 gap-y-1 lg:grid-cols-2">
+          <div class="grid grid-cols-1 gap-x-8 gap-y-1 lg:grid-cols-2">
             <HistoryCard
               v-for="entry in period.entries"
               :key="entry.manga.id"
@@ -86,6 +99,12 @@ const periods = computed(() => {
         icon="i-lucide-search-x"
         message="No history entries match your search."
         hint="Try part of the title, or the author or source."
+      />
+      <EmptyState
+        library
+        v-else-if="tag"
+        icon="i-lucide-tag"
+        message="Nothing in your history has this tag."
       />
       <EmptyState
         library
