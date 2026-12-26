@@ -346,6 +346,19 @@ test('favourites that are not started', async () => {
   expect(window.location.search).toBe('?unread=1')
 })
 
+test.each([
+  ['/settings', 'Change password', 'abc'],
+  ['/login', 'Sign in', undefined],
+])('the GitHub button on %s opens the repository in a new tab', async (path, text, token) => {
+  library()
+  await open(path, token)
+  await see(text)
+  const link = document.querySelector<HTMLAnchorElement>('a[aria-label*=GitHub]')!
+  expect(link.href).toBe('https://github.com/abduzzy/rustatsu-sync-server')
+  expect(link.target).toBe('_blank')
+  expect(link.rel).toContain('noopener')
+})
+
 test('changing the password', async () => {
   library()
   const router = await open('/settings', 'abc')

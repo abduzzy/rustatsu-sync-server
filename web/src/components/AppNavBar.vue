@@ -4,6 +4,7 @@ import { useQuery } from '@pinia/colada'
 import { useRouter } from 'vue-router'
 import { fetchMe } from '../api/auth'
 import { useAuthStore } from '../stores/auth'
+import { REPOSITORY } from '../utils/links'
 import AppLogo from './AppLogo.vue'
 
 const PAGES = [
@@ -55,6 +56,14 @@ function onLogout() {
       </nav>
 
       <div class="ml-auto flex items-center gap-1">
+        <UButton
+          :to="REPOSITORY"
+          target="_blank"
+          color="neutral"
+          variant="ghost"
+          icon="i-lucide-github"
+          aria-label="Open the GitHub repository"
+        />
         <UColorModeButton color="neutral" variant="ghost" />
         <UDropdownMenu
           v-if="isAuthenticated"
