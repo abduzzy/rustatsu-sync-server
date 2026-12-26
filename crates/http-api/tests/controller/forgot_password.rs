@@ -4,6 +4,10 @@ use axum::{
 };
 use serde_json::json;
 
+use rustatsu_core::config::Config;
+use rustatsu_http_api::finish_background_tasks;
+use std::time::Duration;
+
 use crate::common::{TestState, reset_token_expires_at, reset_token_hash};
 
 #[tokio::test]
@@ -232,14 +236,7 @@ async fn should_allow_retry_when_mail_cannot_be_sent() {
         .local_addr()
         .unwrap()
         .port();
-    let mut config = TestState::create_config();
-    config.mailer.provider = "smtp".to_string();
-    config.mailer.host = "127.0.0.1".to_string();
-    config.mailer.port = port;
-    config.mailer.from = "noreply@example.com".to_string();
-    config.mailer.use_tls = false;
-
-    let mut test_state = TestState::new_with_config(true, config).await;
+    let mut test_state = TestState::new_with_config(true, smtp_config(port)).await;
     let (user, _) = test_state.generate_jwt_with_user().await;
 
     // Same answer as for an unknown email.
@@ -261,4 +258,50 @@ async fn should_allow_retry_when_mail_cannot_be_sent() {
     assert!(cleared, "an undelivered token must not block a retry");
 
     test_state.cleanup().await;
+}
+
+#[tokio::test]
+async fn shutdown_should_wait_for_mail_being_sent() {
+    // A mail server that accepts the connection but answers only when told to.
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let mut test_state = TestState::new_with_config(true, smtp_config(port)).await;
+    let (user, _) = test_state.generate_jwt_with_user().await;
+    let tasks = test_state.app_state.background_tasks.clone();
+
+    let (status, _) = test_state
+        .post_json("/forgot-password", None, &json!({"email": user.email}))
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (connection, _) = listener.accept().await.unwrap();
+
+    // Still sending: a mail server that hangs must not block shutdown forever.
+    assert!(!finish_background_tasks(&tasks, Duration::from_millis(100)).await);
+    assert!(
+        reset_token_hash(&test_state.app_state.pool, user.id)
+            .await
+            .is_some()
+    );
+
+    // The mail server hangs up, so sending fails and the token is cleared
+    // before shutdown continues.
+    drop(connection);
+    drop(listener);
+    assert!(finish_background_tasks(&tasks, Duration::from_secs(8)).await);
+    assert_eq!(
+        reset_token_hash(&test_state.app_state.pool, user.id).await,
+        None
+    );
+
+    test_state.cleanup().await;
+}
+
+fn smtp_config(port: u16) -> Config {
+    let mut config = TestState::create_config();
+    config.mailer.provider = "smtp".to_string();
+    config.mailer.host = "127.0.0.1".to_string();
+    config.mailer.port = port;
+    config.mailer.from = "noreply@example.com".to_string();
+    config.mailer.use_tls = false;
+    config
 }

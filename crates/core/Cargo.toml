@@ -28,6 +28,7 @@ sqlx.workspace = true
 subtle.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["rt", "sync", "time"] }
+tokio-util.workspace = true
 tracing.workspace = true
 zip.workspace = true
 

@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use secrecy::ExposeSecret;
 use sqlx::{PgPool, postgres::PgPoolOptions};
+use tokio_util::task::TaskTracker;
 use tracing::{info, warn};
 
 use crate::{
@@ -81,6 +82,8 @@ pub struct App {
     pub services: Arc<Services>,
     pub config: Config,
     pub pool: PgPool,
+    /// Work that outlives its request. Wait for it before exiting.
+    pub background_tasks: TaskTracker,
 }
 
 pub async fn build(config: Config) -> Result<App, anyhow::Error> {
@@ -124,6 +127,7 @@ pub async fn build(config: Config) -> Result<App, anyhow::Error> {
         aud: config.jwt.aud.expose_secret().into(),
     });
     let mailer = build_mailer(&config.mailer)?;
+    let background_tasks = TaskTracker::new();
 
     // --- usecases ---
     let get_manga_by_id_use_case = GetMangaByIdUseCase {
@@ -169,6 +173,7 @@ pub async fn build(config: Config) -> Result<App, anyhow::Error> {
         token_generator,
         token_hasher,
         mailer,
+        background_tasks: background_tasks.clone(),
     };
     let get_user_by_auth_token_use_case = GetUserByAuthTokenUseCase {
         user_repository: user_repository.clone(),
@@ -232,6 +237,7 @@ pub async fn build(config: Config) -> Result<App, anyhow::Error> {
         services,
         config,
         pool,
+        background_tasks,
     })
 }
 

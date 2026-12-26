@@ -40,6 +40,7 @@ No known gaps remain.
 - **G7 (2026-12-26). Trimmed password.** Reset no longer trims the new password.
 - **G8 (2026-12-26). Email.** Messages have text and HTML versions, port 465 works, and mail is
   sent in the background. If sending fails, the unused link is cleared so a retry works.
+  Shutdown waits up to 8 seconds for mail still being sent.
 - **G11 (2026-12-26). Skipped tests.** CI sets `DATABASE_URL`, and those tests now fail rather
   than skip if the database can't be used.
 - **G12 (2026-12-26). Compose file.** Image name, variable names and required secrets corrected.

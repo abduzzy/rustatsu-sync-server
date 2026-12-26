@@ -13,11 +13,13 @@ use rustatsu_core::{
     config::Config,
 };
 use sqlx::PgPool;
+use tokio_util::task::TaskTracker;
 
 #[derive(Clone)]
 pub struct AppState {
     pub pool: PgPool,
     pub config: Config,
+    pub background_tasks: TaskTracker,
 
     pub manga_query_service: Arc<dyn MangaQueryService>,
     pub auth_service: Arc<dyn AuthService>,
@@ -38,6 +40,7 @@ impl AppState {
         AppState {
             pool: app.pool,
             config: app.config,
+            background_tasks: app.background_tasks,
             manga_query_service: services.manga_query_service.clone(),
             auth_service: services.auth_service.clone(),
             password_reset_service: services.password_reset_service.clone(),

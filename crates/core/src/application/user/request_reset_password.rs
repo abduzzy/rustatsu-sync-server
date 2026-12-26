@@ -8,6 +8,7 @@ use crate::domain::{
 };
 use chrono::{Duration, Utc};
 use secrecy::SecretString;
+use tokio_util::task::TaskTracker;
 use tracing::{Level, error, info, instrument};
 
 pub struct RequestResetPasswordUseCase {
@@ -15,6 +16,8 @@ pub struct RequestResetPasswordUseCase {
     pub token_generator: Arc<dyn TokenGenerator>,
     pub token_hasher: Arc<dyn TokenHasher>,
     pub mailer: Arc<dyn Mailer>,
+    /// Emails still being sent, so that shutdown can wait for them.
+    pub background_tasks: TaskTracker,
 }
 
 impl RequestResetPasswordUseCase {
@@ -65,7 +68,7 @@ impl RequestResetPasswordUseCase {
             let mailer = self.mailer.clone();
             let user_repository = self.user_repository.clone();
             let user_id = user.id;
-            tokio::spawn(async move {
+            self.background_tasks.spawn(async move {
                 let Err(error) = mailer.send(mail).await else {
                     return;
                 };
