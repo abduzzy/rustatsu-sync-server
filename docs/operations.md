@@ -114,8 +114,20 @@ An upload that matches the stored data is answered with `204` and nothing else. 
 answer is `200` with the whole list, and the log says why: `sending the full data back,
 differences: manga.tags: 25`. It shows field names and row counts, never values.
 
-One `200` after changes elsewhere is normal. If the same difference returns on every sync, the
-phone isn't saving what the server sends.
+One `200` after changes elsewhere is normal. So is `manga.tags` after someone opens a manga whose
+tags changed at its source: the server keeps the old tags and sends them back. If the same
+difference returns on every sync, the phone isn't saving what the server sends.
+
+## When history arrives but favourites don't
+
+They are two separate syncs, and Android decides when each one runs. Favourites may come minutes
+later. The app doesn't show sync errors, so if they never come:
+
+1. In the app's sync settings, the line under **Sync** must name both favourites and history. If
+   not, tap it and turn the missing one on.
+2. Keep the app open for a few minutes and look for `/resource/favourites` in the server log.
+3. If nothing arrives, the reason is on the phone: connect it by USB and look at
+   `adb shell dumpsys content` and `adb logcat`.
 
 ## When the app changes
 
@@ -159,10 +171,14 @@ cargo run --bin rustatsu-sync
 just web-install && just web-dev      # http://127.0.0.1:5173
 ```
 
+- The server uses the database in `DATABASE__DATABASE_NAME`. `DATABASE_URL` is only for `sqlx-cli`,
+  query checks and some tests, and may name a different one.
 - `cargo test` needs PostgreSQL and a user that can create databases.
 - The sync tests in `core` run only when `DATABASE_URL` is exported in your shell. They create
   and drop their own databases. Also set `SQLX_OFFLINE=true`, unless that database already has
   the tables.
 - After changing a checked SQL query, run `just prepare` and commit `.sqlx`. This needs
   `sqlx-cli` 0.9, to match the library: `cargo install sqlx-cli --version ^0.9`.
-- CI runs `cargo fmt --check`, `cargo clippy -- -D warnings` and `cargo test`.
+- `just web-test` runs the web tests.
+- CI runs `cargo fmt --check`, `cargo clippy -- -D warnings` and `cargo test`, and builds and tests
+  the web app.

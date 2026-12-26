@@ -165,23 +165,25 @@ web/                 # Vue 3 + Nuxt UI SPA (embedded into the binary)
 
 ## Web UI
 
-The server ships a small web interface for browsing and managing your saved
-history and favourites. It is a Vue 3 single-page app built with
-[Nuxt UI](https://ui.nuxt.com) (component library only) that talks to the same
-JSON API the Kotatsu app uses — same origin, JWT in `Authorization` headers
-only, no CORS changes.
+The server ships a web interface for browsing and managing your library. It is a Vue 3
+single-page app built with [Nuxt UI](https://ui.nuxt.com) and served by the same program, so
+there is nothing extra to deploy. It has its own API under `/api/v1`; the app's sync endpoints
+are separate and unchanged.
 
 ### Features
 
-- Login page (`POST /auth`); the JWT is stored in `localStorage`.
-- History: grid of your reading history with cover, title, source, last-read
-  time and reading progress; searchable; remove entries (soft-delete via the
-  sync API).
-- Favourites: grouped by category (respecting `track`/`show_in_lib`), with
-  pinned state and per-category removal.
-- Manga detail: cover, alt title, author, rating, state, tags, source and a
-  link to the original page.
-- Responsive layout with dark/light theme toggle.
+- **History:** newest first, with reading progress. Search it and remove entries.
+- **Favourites:** by category, with pinned manga marked. Search them and remove entries.
+- **Categories and Stats:** an overview of your categories, reading progress, months, sources and
+  authors.
+- **Manga details:** cover, author, rating, status, tags and a link to the original page.
+- **Backup:** export a `.bk.zip` the Kotatsu app can restore, or import one after a preview. It
+  covers history, categories and favourites.
+- **Settings:** change your password, and choose whether this browser shows 18+ manga.
+- **Password reset** by email.
+- Works on phones and desktops, in light and dark mode. Lists load 60 manga at a time.
+
+What you remove or import here reaches your phones at their next sync.
 
 ### Dev workflow
 
@@ -226,9 +228,8 @@ just web-test      # run the web tests
 just build         # web-build + cargo build --release
 ```
 
-Routes: `/` serves the SPA; client-side routes (`/history`, `/favourites`,
-`/manga/{id}`) are served by the SPA shell for HTML navigation requests, while
-API traffic keeps the JSON contract unchanged.
+Page addresses such as `/history`, `/settings` and `/manga/{id}` return the web app when a browser
+opens them. The same addresses without `Accept: text/html` belong to the API.
 
 ## License
 

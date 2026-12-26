@@ -54,6 +54,18 @@ No known gaps remain.
 - **G17 (2026-12-26). Reset token in the log.** The request log included the emailed link's token.
 - **G18 (2026-12-26). Checks.** Added `/health`, a container health check, web tests, and a CI job
   that builds and tests the web app.
+- **G19 (2026-12-26). Repeated full replies.** One title longer than its column made the server send
+  the whole history back, although nothing had changed. Shortened text now counts as matching.
+- **G20 (2026-12-26). Upload limit.** 50 MB was enough for about 28,000 favourites. Sync uploads may
+  now be 200 MB.
+- **G21 (2026-12-26). Unexplained sync failures.** The log now says why an upload was refused, and
+  what differed when everything is sent back.
+
+## Tried with a real phone
+
+On 2026-12-26, one phone synced 6,882 history entries and 19,692 favourites in 31 categories. The
+first two history uploads were cut off by the phone after about a second; later ones worked. The
+cause wasn't found. Favourites arrived well after the first history sync.
 
 ## Already matching Kotlin
 

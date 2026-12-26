@@ -12,7 +12,7 @@
 | [archive/](archive/README.md) | Superseded plans and reviews |
 
 Sections marked **Planned** describe agreed work that is not in the code yet.
-Everything else describes the code as of 2026-12-26, including uncommitted changes.
+Everything else describes the code as of 2026-12-26.
 
 The older feature specs are still in [`spec/`](../spec/). Where they disagree with
 these documents, these documents win.

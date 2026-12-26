@@ -87,4 +87,5 @@ at startup unless `APPLICATION__RUN_MIGRATION=false`. See [operations.md](operat
 - HTTP tests in `crates/http-api/tests` create a temporary PostgreSQL database per test.
 - The sync tests in `core` need `DATABASE_URL`. Without it they are skipped locally and fail
   in CI.
-- The web app has type checking but no tests.
+- Web tests in `web/tests` open the real app in a simulated browser and replace only the server's
+  answers. Run them with `just web-test`.

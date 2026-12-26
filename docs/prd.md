@@ -45,6 +45,10 @@ the app version they have installed.
 - W7. Export a `.bk.zip` that the app can restore. *Available.*
 - W8. Import an app backup, with a preview and a confirmation step. *Available.*
 - W9. On import, name the sections in the file that are being skipped. *Available.*
+- W10. See categories and reading statistics. *Available.*
+- W11. Change the password while signed in. *Available.*
+- W12. Hide 18+ manga in one browser without removing anything. *Available.*
+- W13. Stay fast with a large library: lists load one page at a time. *Available.*
 
 ### Constraints
 
@@ -58,7 +62,8 @@ the app version they have installed.
 
 - Reading manga in the browser.
 - Backing up bookmarks, app settings, sources, trackers, statistics or saved filters.
-  The app never sends them to a sync server.
+  The app never sends them to a sync server. Storing whole backup files was also considered and
+  declined ([ADR 0006](adr/0006-backup-scope.md)).
 - Migrating accounts from the Kotlin server's MySQL database.
 - Editing categories or favourites order on the web.
 - Changes to the Android app.
