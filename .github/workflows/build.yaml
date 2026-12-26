@@ -7,6 +7,10 @@ on:
 env:
   REGISTRY_IMAGE: abduzzy/rustatsu-sync
 
+# The jobs only read the code. Docker Hub has its own login.
+permissions:
+  contents: read
+
 jobs:
   test:
     name: Test

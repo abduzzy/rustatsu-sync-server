@@ -8,6 +8,10 @@ on:
     branches:
       - main
 
+# The jobs only read the code.
+permissions:
+  contents: read
+
 jobs:
   fmt:
     name: Rustfmt
