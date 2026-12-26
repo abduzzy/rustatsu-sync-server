@@ -2,6 +2,7 @@
 
 One file per version, newest first:
 
+- [v3.2.0](v3.2.0.md)
 - [v3.1.0](v3.1.0.md)
 - [v3.0.0](v3.0.0.md)
 
@@ -99,13 +100,26 @@ gh run list --branch main --limit 3
 
 ## 6. Publish
 
-This creates the tag on `main`, publishes the notes, and starts the image build:
+```sh
+just release
+```
+
+This takes the version from `Cargo.toml`, asks you to confirm, then checks that:
+
+- the version and its notes are on `main` on GitHub,
+- the tag doesn't exist yet,
+- the **Test** workflow passed.
+
+If so, it creates the tag on `main`, publishes the notes, and starts the image build. You don't need
+`git tag`. To run only the checks, use `just release-check`.
+
+The same without `just`:
 
 ```sh
 gh release create vX.Y.Z --target main --title vX.Y.Z --notes-file docs/releases/vX.Y.Z.md
 ```
 
-To look at the page first, add `--draft`. Nothing is built until you publish the draft:
+To look at the page first, add `--draft` to that command. Nothing is built until you publish the draft:
 
 ```sh
 gh release edit vX.Y.Z --draft=false
